@@ -1,0 +1,22 @@
+# Render — deploy bitel (Bittensor Tool) sebagai Web Service.
+# Deploy dari repo GitHub SlametKoplingg/bitel, branch main.
+# Backend: FastAPI (web/server.py) + frontend static (web/index.html, assets/bitel-logo.png).
+# Env var di-set di dashboard Render (BUKAN di file ini):
+#   LLM_BASE_URL, LLM_MODEL, LLM_API_KEY (dari .env.saygm — SayGM, subnet 28)
+# PORT di-set otomatis oleh Render — jangan hardcode.
+services:
+  - type: web
+    name: bitel
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn web.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
