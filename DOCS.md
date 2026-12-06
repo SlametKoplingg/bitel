@@ -383,7 +383,7 @@ ambil_docs(url="https://example.com/")  # host tidak diizinkan
 
 **Tujuan:** mengirim prompt ke endpoint inference yang
 OpenAI-compatible dan melaporkan jawaban, latensi, token, dan estimasi
-biaya. Punya **dua mode dalam satu tool** (tetap 7 tools total, bukan
+biaya. Punya **tiga mode dalam satu tool** (tetap 7 tools total, bukan
 tool baru).
 
 ### 5.1 Mode 1 — single endpoint (default)
@@ -451,7 +451,83 @@ diambil dari env `LLM_*`. Nama tampilan diturunkan dari `name`, atau
 Prioritas: parameter `endpoints` → env `INFERENCE_ENDPOINTS` → mode
 single (kalau keduanya kosong).
 
-### 5.3 Retry & ketahanan
+### 5.3 Mode 3 — smart (smart routing: pilih subnet dari data chain LIVE)
+
+`test_inference(prompt=..., mode="smart", candidates=[28, 64, 4, 1],
+kriteria="seimbang")` membiarkan bitel memilih sendiri subnet inference
+terbaik — bukan dari tebakan, tapi dari **data chain LIVE** per kandidat
+(`cek_subnet`, dipanggil paralel):
+
+1. **Ambil data live** tiap kandidat: harga alpha (TAO), total stake
+   (TAO), jumlah neuron, blok — lewat `cek_subnet` yang sudah ada
+   (SDK dulu, fallback taostats). Tidak ada duplikasi logika chain.
+2. **Skor tiap subnet (0–100, rumus transparan)** — tiga sinyal yang
+   dinormalisasi min-max antar kandidat (nilai hilang = netral 0,5):
+   - **biaya (cost):** harga endpoint USD/1M token (input+output) bila
+     diketahui; kalau tidak, harga alpha (TAO) sebagai proxy; kalau
+     keduanya tidak ada = netral. Makin murah makin tinggi skor.
+   - **kepercayaan (trust):** `log10(total stake TAO + 1)` — skala log
+     supaya stake yang beda orde tidak mendominasi; makin besar stake
+     makin tinggi skor.
+   - **kapasitas (capacity):** jumlah neuron; makin banyak makin tinggi.
+   - Bobot per kriteria: `seimbang` (default) = biaya 40%, trust 35%,
+     kapasitas 25%; `termurah` = 70/20/10; `terpercaya` = 10/70/20.
+   - Kandidat tunggal selalu skor 50,0 (semua sinyal netral).
+3. **Pilih skor tertinggi yang BISA dipanggil.** Registry endpoint
+   (`SUBNET_ENDPOINTS` di `tools/test_inference.py`) mencatat status
+   tiap subnet: SayGM (SN28) butuh `SAYGM_API_KEY`; Chutes (SN64)
+   butuh `CHUTES_API_KEY` berbayar; Targon (SN4) **mati** (410 Gone);
+   Apex (SN1) **tidak punya API inference**. Key diambil dari env
+   khusus subnet; kalau kosong, fallback ke `LLM_API_KEY` HANYA bila
+   `LLM_BASE_URL` sudah di-swap ke base_url subnet itu (kasus deployment
+   submit). Kandidat skor lebih tinggi yang tidak bisa dipanggil
+   dicatat di `skipped` beserta alasannya — transparan, bukan diam-diam.
+4. **Route prompt ke endpoint subnet terpilih** dan kembalikan jawaban
+   + info routing (`selected`, `ranking` lengkap dengan skor per sinyal
+   + `cost_source`, `skipped`, `summary`).
+
+Contoh hasil (mock):
+
+```python
+{
+  "ok": True, "mode": "smart", "criteria": "seimbang",
+  "ranking": [
+    {"netuid": 1, "name": "Apex", "score": 94.7,
+     "cost_source": "tao", "callable": False,
+     "callable_reason": "Apex (SN1) tidak menyediakan API inference LLM"},
+    {"netuid": 64, "name": "Chutes", "score": 91.2,
+     "cost_score": 0.779, "trust_score": 1.0, "capacity_score": 1.0,
+     "cost_source": "usd", "callable": False,
+     "callable_reason": "Chutes tanpa free tier — butuh CHUTES_API_KEY berbayar"},
+    {"netuid": 28, "name": "SayGM", "score": 33.7, ...,
+     "callable": True, ...},
+  ],
+  "selected": {"netuid": 28, "name": "SayGM", "score": 33.7, ...},
+  "skipped": [{"netuid": 1, "name": "Apex", "score": 94.7, ...},
+              {"netuid": 64, "name": "Chutes", "score": 91.2, ...}],
+  "answer": "...", "latency_ms": 463, "model": "deepseek-v4.1-flash",
+  "estimated_cost_usd": 0.000002,
+  "summary": "Routed ke SayGM (netuid 28, skor 33.7, kriteria seimbang). 3 kandidat skor lebih tinggi dilewati (tidak bisa dipanggil)."
+}
+```
+
+**Aturan jujur mode smart:**
+
+- **Tidak pernah fallback diam-diam ke backend dev.** Kalau tidak ada
+  kandidat yang bisa dipanggil → `ok: False` + ranking + error yang
+  menyebut cara mengaktifkan endpoint (`SAYGM_API_KEY` / `CHUTES_API_KEY`).
+- **api_key tidak pernah muncul di hasil tool** (tidak di `ranking`,
+  `selected`, maupun `error`) — key hanya dipakai di dalam panggilan
+  HTTP dan tidak dikembalikan.
+- **Kandidat default** `[28, 64, 4, 1]` (SayGM, Chutes, Targon, Apex).
+  Nama subnet juga bisa dipakai (`["saygm", "chutes"]` — `KNOWN_SUBNETS`
+  di `tools/cek_subnet.py` sudah mencakup `saygm`/`sn28`).
+- **Lambat:** tiap kandidat butuh satu fetch chain (SDK metagraph bisa
+  puluhan detik); 4 kandidat diambil paralel tapi totalnya tetap bisa
+  ~30 detik. Itu harga routing berbasis data live — dicatat di hasil
+  lewat `latency_ms` (hanya latensi inference, bukan fetch chain).
+
+### 5.4 Retry & ketahanan
 
 Panggilan paralel memakai `llm_chat_async` (
 [`tools/_common.py`](tools/_common.py)): error transient (429, 500,
@@ -460,7 +536,7 @@ backoff 2 dtk × percobaan + jitter. Kalau tetap gagal, hasilnya
 `{"ok": False}` — **tidak raise**, supaya satu endpoint yang mati
 tidak menggagalkan perbandingan.
 
-### 5.4 Tabel harga
+### 5.5 Tabel harga
 
 Harga ada di [`tools/_common.py`](tools/_common.py)
 (`KNOWN_PRICES` + `PRICE_PATTERNS`). Aturan jujur: model yang harganya
@@ -475,7 +551,7 @@ ulang sebelum submit.**
 | DeepSeek V3.2 (Chutes) | $1,00 | $1,00 | Pola substring `deepseek-v3.2` / `deepseek-v3` |
 | Gemma 4 31B (Chutes) | ~$0,12 | ~$0,37 | Pola substring `gemma-4-31b` — **hanya referensi perbandingan di tabel harga; JANGAN dipakai sebagai model** (perintah user) |
 
-### 5.5 Contoh pemakaian
+### 5.6 Contoh pemakaian
 
 ```python
 from tools.test_inference import test_inference
@@ -498,15 +574,44 @@ test_inference(prompt="Jelaskan apa itu subnet Bittensor dalam 1 kalimat.",
                ])
 # {"ok": True, "mode": "compare", "results": [...],
 #  "fastest": "...", "cheapest": "...", "summary": "..."}
+
+# Mode smart — router memilih subnet dari data chain LIVE
+# (butuh SAYGM_API_KEY di env, atau LLM_* yang sudah di-swap ke SayGM)
+test_inference(prompt="Jelaskan apa itu subnet Bittensor dalam 1 kalimat.",
+               mode="smart", candidates=[28, 64, 4, 1],
+               kriteria="seimbang", max_tokens=512)
+# {"ok": True, "mode": "smart", "criteria": "seimbang",
+#  "ranking": [{"netuid": 64, "name": "Chutes", "score": 91.2, ...}, ...],
+#  "selected": {"netuid": 28, "name": "SayGM", "score": 33.7, ...},
+#  "skipped": [{"netuid": 64, "name": "Chutes", "score": 91.2, ...}],
+#  "answer": "...", "estimated_cost_usd": 0.000002, ...}
 ```
 
-### 5.6 Batasan jujur
+### 5.7 Batasan jujur
 
 Perbandingan Chutes-vs-Targon yang sesungguhnya butuh akses inference
 (signup + key) — sampai akses itu ada, jalur compare dibuktikan dengan
 server mock lokal + endpoint dev DeepSeek (lihat
 [`tests/test_compare.py`](tests/test_compare.py)). **Jangan klaim sudah
 membandingkan Chutes vs Targon sebelum aksesnya dites.**
+
+Mode smart punya batasan yang sama, plus dua catatan:
+
+- **Hari ini hanya SayGM (SN28) yang bisa dipanggil gratis.** Chutes
+  butuh key berbayar, Targon mati, Apex tidak punya API — jadi router
+  praktis hampir selalu mendarat di SayGM dan mengatakannya di
+  `summary`/`skipped`. Itu bukan bug router; itu cerminan akses yang
+  ada. Endpoint ke-2 yang gratis masih dicari (lihat §13).
+- **Sumber biaya bisa tercampur dalam satu ranking.** Sinyal biaya
+  memakai harga endpoint USD bila diketahui, kalau tidak harga alpha
+  (TAO) sebagai proxy — keduanya dinormalisasi bersama. Artinya
+  perbandingan biaya antar baris yang `cost_source`-nya beda (`usd` vs
+  `tao`) tidak sepadan (contoh: Apex dengan harga alpha 0,10 TAO bisa
+  skor biaya 1,0 di atas endpoint USD). Kolom `cost_source` di tiap
+  baris ranking menunjukkan sumber yang dipakai — baca itu sebelum
+  menafsirkan skor. Keputusan routing sendiri tetap aman: semua
+  endpoint yang BISA dipanggil (SayGM, Chutes) memakai harga USD,
+  jadi pemilihan di antara yang callable tidak kena distorsi ini.
 
 ---
 
@@ -1097,6 +1202,7 @@ cd ~/workspace/bittensor-assistant
 .venv/bin/python tests/test_agent_core.py
 .venv/bin/python tests/test_tools.py
 .venv/bin/python tests/test_compare.py
+.venv/bin/python tests/test_smart_routing.py
 .venv/bin/python tests/test_tdx.py
 .venv/bin/python tests/test_e2e.py
 .venv/bin/python tests/test_edit_file_enhanced.py
@@ -1111,13 +1217,14 @@ cd ~/workspace/bittensor-assistant
 | `tests/test_tools.py` | **9/9 PASS** | 7 tools (cek_subnet, ambil_docs, test_inference, verifikasi_output, cek_atestasi, edit_file, run_command) + tamper test live |
 | `tests/test_tdx.py` | **12/12 PASS** | Verifier TDX: quote valid → True (13 check); tamper body/QE → gagal; root salah → gagal; DEBUG on → ditolak; MRTD salah → ditolak; PCK revoked → ditolak; collateral basi → ditolak; tanpa collateral → jujur False; quote sampah → ditolak; collateral PCS asli → lolos |
 | `tests/test_compare.py` | **7/7 PASS** | Banding multi-endpoint: paralel (2 request mock tiba selisih 0,000 dtk), live 2/2 paralel DeepSeek berhasil, satu endpoint gagal tidak menggagalkan yang lain |
+| `tests/test_smart_routing.py` | **9/9 PASS** | Smart routing: skor seimbang (Chutes 97,0 > Targon ~40,2 > SayGM 40,0), preset termurah/terpercaya, data hilang (tunggal = 50,0), resolusi kandidat, callability (key + swap fallback + dead/no-api), mock end-to-end (SayGM terpilih, 3 skor lebih tinggi dilewati beralasan, tanpa api_key di hasil), no-callable jujur gagal, error mode/kriteria, live SATU panggilan SayGM (jawaban `YES`, biaya $0,000002) |
 | `tests/test_agent_core.py` | **SELF-TEST PASS** | Agent core: tool call + jawaban |
 | `tests/test_e2e.py` | **5/5 PASS** | End-to-end: agent jawab soal subnet 64, `test_inference` "What is 2+2?", `verifikasi_output` kriteria contains, server `GET /api/health` + `POST /api/chat` |
 | `tests/test_edit_file_enhanced.py` | **6/6 PASS** | Diff preview, diff preview create, rollback, syntax error rollback, valid .py edit, non-.py tanpa syntax check |
 | `tests/test_run_command_diagnosis.py` | **9/9 PASS** | Diagnosis: command-not-found, module-not-found, permission-denied, syntax-error (2), file-not-found, fallback unknown, backward-compat sukses/block/timeout, tool-spec menyebut diagnosis |
 | `tests/test_ambil_docs_enhanced.py` | **7/7 PASS** | Ranking score, ranking excerpt, multi-source sukses, multi-source partial failure, caching, backward compat, live (opsional) |
 
-**Total: 55 checks, 0 FAIL** (9 + 12 + 7 + 5 + 6 + 9 + 7),
+**Total: 64 checks, 0 FAIL** (9 + 12 + 7 + 9 + 5 + 6 + 9 + 7),
 ditambah self-test agent core. Terverifikasi 6 Des 2026.
 
 ### 12.2 Catatan soal test
@@ -1133,6 +1240,19 @@ ditambah self-test agent core. Terverifikasi 6 Des 2026.
   itu skip dengan anggun (tetap PASS).
 - Test TDX memakai quote **sintetis** (dibuat untuk test) +
   signature collateral PCS **asli** (live dari Intel PCS).
+- Tes live butuh env dev (`LLM_BASE_URL=http://127.0.0.1:8767/v1`,
+  `LLM_MODEL=nvidia-deepseek-v4-1-flash-nvfp4`, `LLM_API_KEY=proxy`) —
+  tanpa env itu, tes live `test_inference` / `verifikasi_output`
+  gagal dengan "LLM_API_KEY not set" (bukan regresi).
+- Tes live smart routing memakai **SATU** panggilan pendek ke SayGM
+  (biaya terukur $0,000002) — key dibaca dari `.env.saygm` di dalam
+  proses tes dan tidak pernah di-print; kalau file tidak ada, tes
+  live di-skip dengan anggun (tetap PASS). **Retry 6 Des 2026
+  ~16:13 WIB (atas persetujuan user "Hajar ulang") — PASS lagi:**
+  jawaban `YES`, biaya $0,000002, latensi 7.173 ms. Run verifikasi
+  sebelumnya sempat gagal sekali karena timeout baca 120 detik ke
+  api.saygm.com — flaky endpoint, bukan bug kode (router sudah
+  benar memilih SayGM saat itu).
 
 ---
 
@@ -1179,8 +1299,12 @@ ditambah self-test agent core. Terverifikasi 6 Des 2026.
 5. **DeepSeek free tier rate-limit** kalau dipanggil beruntun (HTTP
    429). Agent core retry 3x; server menampilkan pesan ramah. Free
    tier packet.ai berakhir **15 Des 2026**.
-6. **ID model persis di API SayGM belum terverifikasi** — konfirmasi
-   saat tes swap sebelum submit (lihat Bab 10.3).
+6. **ID model di API SayGM TERVERIFIKASI** — `deepseek-v4.1-flash`
+   dipakai dan dijawab dengan benar di tes lokal Vercel-prep
+   (6 Des 2026) dan di tes live smart routing (`tests/test_smart_routing.py`,
+   jawaban `YES`, biaya $0,000002). Harga SayGM di tabel
+   (`tools/_common.py`): input $0,08 / output $0,32 per 1M token
+   (riset saygm.com/pricing, Des 2026).
 7. **Biaya inference Bittensor ditunda** oleh user — belum ada
    integrasi pembayaran / estimasi biaya on-chain TAO.
 8. **httpx default rusak di VM ini** — semua pemakaian httpx wajib
@@ -1190,6 +1314,14 @@ ditambah self-test agent core. Terverifikasi 6 Des 2026.
    backend mengembalikan error yang jelas.
 10. **Kriteria juri spesifik Track 2 / Track 3** (halaman Judging
     HackQuest) belum dicek detail.
+11. **Smart routing: hanya SayGM (SN28) yang bisa dipanggil gratis
+    hari ini.** Chutes butuh key berbayar, Targon mati, Apex tidak
+    punya API — router praktis selalu mendarat di SayGM. Endpoint
+    inference gratis ke-2 (subnet lain) masih dicari; kalau ketemu,
+    daftarkan di `SUBNET_ENDPOINTS` (`tools/test_inference.py`) dan
+    router langsung bisa memakainya tanpa ubah logika skor. Selain
+    itu, sumber biaya bisa tercampur (`usd` vs `tao`) dalam satu
+    ranking — lihat kolom `cost_source` (Bab 5.7).
 
 ---
 

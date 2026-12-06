@@ -63,7 +63,9 @@ KNOWN_SUBNETS = {
     "chutes": 64,
     "targon": 4,
     "redteam": 61,
+    "saygm": 28,
     "sn1": 1,
+    "sn28": 28,
     "sn64": 64,
 }
 

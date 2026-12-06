@@ -1,4 +1,4 @@
-"""Agent core untuk Bittensor Developer AI Assistant.
+"""Agent core untuk bitel.
 
 Diekstrak dari ponai v7.13 (~/workspace/gemma-hackathon/kernels/v0-baseline-v713/run_v0.py)
 dan ditulis ulang bersih untuk backend LLM OpenAI-compatible (packet.ai DeepSeek).

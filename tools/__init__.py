@@ -1,4 +1,4 @@
-"""Tool registry for the Bittensor Developer AI Assistant.
+"""Tool registry for bitel.
 
 Each tool is a Python function ``def <name>(**kwargs) -> dict`` that
 returns a JSON-serializable dict {"ok": bool, ...} and never raises.

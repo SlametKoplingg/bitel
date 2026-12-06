@@ -10,6 +10,21 @@ track (rekomendasi: Track 3).
 
 Proyek ini **baru**, bukan port dari proyek lain.
 
+## Masalah yang dipecahkan
+
+Developer Bittensor yang mau pakai subnet inference menghadapi 4 hal:
+
+1. **Subnet mana yang bagus?** Puluhan subnet inference aktif, tapi tidak ada cara cepat membandingkan kualitas output, latensi, dan harga — developer harus coba satu-satu secara manual.
+2. **Output-nya bisa dipercaya?** Satu jawaban bagus belum tentu konsisten. Developer tidak tahu seberapa bisa output subnet diandalkan.
+3. **TEE-nya beneran?** Klaim Trusted Execution Environment (Intel TDX) tidak ada cara mudah buat diverifikasi sendiri.
+4. **Dokumentasi tersebar.** Info subnet, harga, dan cara pakai tersebar di banyak tempat — onboarding developer baru lambat.
+
+**Siapa yang pakai bitel:** developer aplikasi di atas subnet Bittensor, tim subnet yang memvalidasi kualitas subnet mereka, validator/miner yang mengevaluasi subnet, dan developer baru yang onboarding ke Bittensor.
+
+**Pembeda:** bukan sekadar chatbot — bitel memverifikasi output secara statistik (sampling + batas error Clopper-Pearson + tamper check) dan memverifikasi klaim atestasi TDX sampai ke root CA. Developer tidak cuma dapat jawaban, tapi dapat **keyakinan**.
+
+Pitch lengkap + strategi go-to-market: lihat [PITCH.md](PITCH.md).
+
 ## Arsitektur
 
 ```
@@ -122,15 +137,15 @@ termasuk endpoint subnet Bittensor sendiri.
 |---|---|
 | `cek_subnet` | Info subnet by netuid/nama (stake, emisi, neuron) |
 | `ambil_docs` | Ambil + ringkas dokumentasi / halaman web |
-| `test_inference` | Kirim prompt ke endpoint inference, laporkan jawaban + latensi + token; mode compare: prompt yang sama ke beberapa endpoint paralel, kembalikan `fastest` (latensi terendah) + `cheapest` (biaya terendah) |
+| `test_inference` | Kirim prompt ke endpoint inference, laporkan jawaban + latensi + token; mode compare: prompt yang sama ke beberapa endpoint paralel, kembalikan `fastest` (latensi terendah) + `cheapest` (biaya terendah); mode smart: pilih sendiri subnet inference terbaik dari data chain LIVE lalu route ke sana (ranking + skor + alasan transparan) |
 | `verifikasi_output` | Verifikasi output vs kriteria (contains/json_schema/equals), bound error Clopper-Pearson, tamper check |
 | `cek_atestasi` | Verifikasi quote TDX BENERAN (rantai PCK → Intel Root CA, signature QE + quote, TCB + revocation via Intel PCS); tanpa quote hanya probing klaim |
 | `edit_file` | Baca/tulis file di workspace proyek |
 | `run_command` | Jalankan perintah shell di workspace (ada batas aman) |
 
-## Banding multi-subnet (`test_inference`)
+## Banding multi-subnet & smart routing (`test_inference`)
 
-`test_inference` punya dua mode (tetap 1 tool, bukan tool baru):
+`test_inference` punya tiga mode (tetap 1 tool, bukan tool baru):
 
 - **Single endpoint** (default, perilaku lama): `test_inference(prompt=...)`
   memanggil backend default dan mengembalikan jawaban + latensi + token +
@@ -141,6 +156,22 @@ termasuk endpoint subnet Bittensor sendiri.
   tiap endpoint, plus `fastest` (latensi terendah) dan `cheapest` (biaya
   terendah yang diketahui). Satu endpoint yang gagal tidak menggagalkan
   yang lain (entrinya `ok: False`).
+- **Smart routing**: `test_inference(prompt=..., mode="smart",
+  candidates=[28, 64, 4, 1], kriteria="seimbang")` — bitel memilih
+  sendiri subnet inference terbaik dari **data chain LIVE** (`cek_subnet`
+  per kandidat, paralel), lalu me-route prompt ke subnet itu. Skor
+  0–100 transparan: biaya 40% (harga endpoint USD/1M, atau harga alpha
+  sebagai proxy), kepercayaan 35% (`log10` total stake), kapasitas 25%
+  (jumlah neuron). `kriteria` bisa `seimbang` (default), `termurah`
+  (biaya 70%), atau `terpercaya` (trust 70%). Subnet skor tertinggi
+  yang **tidak bisa dipanggil** (Targon mati, Chutes butuh key berbayar,
+  Apex tanpa API) dilewati dengan alasan di `skipped`; kalau tidak ada
+  yang bisa dipanggil, tool gagal jujur (`ok: False` + ranking + cara
+  mengaktifkan) — tidak pernah fallback diam-diam ke backend dev.
+  Butuh `SAYGM_API_KEY` di env (atau `LLM_*` yang sudah di-swap ke
+  SayGM). Detail + rumus: `DOCS.md` §5.3; tes:
+  `tests/test_smart_routing.py` (9/9, termasuk SATU panggilan live
+  SayGM seharga $0,000002).
 
 Tiap endpoint: `{"name"?, "base_url"?, "model"?, "api_key"?}` — field yang
 kosong diambil dari env `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY`.
@@ -165,6 +196,15 @@ jalur compare dibuktikan dengan server mock lokal + endpoint dev DeepSeek
 (lihat `tests/test_compare.py`). Jangan klaim sudah membandingkan
 Chutes vs Targon sebelum aksesnya dites.
 
+- **Smart routing: hari ini hanya SayGM (SN28) yang bisa dipanggil
+  gratis** — Chutes butuh key berbayar, Targon mati (410), Apex tanpa
+  API — jadi router praktis selalu mendarat di SayGM dan mengatakannya
+  di `summary`/`skipped`. Endpoint inference gratis ke-2 masih dicari;
+  kalau ketemu, daftarkan di `SUBNET_ENDPOINTS`
+  (`tools/test_inference.py`). Selain itu, sumber biaya bisa tercampur
+  (`usd` vs `tao`) dalam satu ranking — lihat kolom `cost_source`
+  sebelum menafsirkan skor (detail: `DOCS.md` §5.7).
+
 ## Cara test
 
 ```bash
@@ -173,6 +213,7 @@ Chutes vs Targon sebelum aksesnya dites.
 .venv/bin/python tests/test_agent_core.py
 .venv/bin/python tests/test_tools.py
 .venv/bin/python tests/test_compare.py      # banding multi-subnet
+.venv/bin/python tests/test_smart_routing.py # smart routing (9/9)
 .venv/bin/python tests/test_e2e.py           # end-to-end (butuh backend hidup)
 ```
 

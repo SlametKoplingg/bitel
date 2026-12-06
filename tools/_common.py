@@ -26,6 +26,11 @@ KNOWN_PRICES = {
     # packet.ai DeepSeek V4.1 Flash (NVFP4) — free tier (gratis s/d 15 Des
     # 2026, konteks proyek). Biaya = $0 selama tier gratis.
     "nvidia-deepseek-v4-1-flash-nvfp4": {"input": 0.0, "output": 0.0},
+    # SayGM (Bittensor subnet 28) DeepSeek V4.1 Flash — $1 kredit gratis
+    # akun baru, tanpa kartu (riset saygm.com/pricing, Des 2026).
+    # Cached input $0,002/1M tidak dimodelkan di sini (estimate_cost_usd
+    # hanya memakai input/output) — estimasi jadi sedikit di atas.
+    "deepseek-v4.1-flash": {"input": 0.08, "output": 0.32},
 }
 
 # Substring patterns (lowercase) -> per-1M-token USD, for Chutes models

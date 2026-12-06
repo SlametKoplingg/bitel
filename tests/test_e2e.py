@@ -1,4 +1,4 @@
-"""End-to-end test untuk Bittensor Developer AI Assistant.
+"""End-to-end test untuk bitel.
 
 Jalankan dari root proyek:
     .venv/bin/python tests/test_e2e.py
@@ -197,7 +197,7 @@ def step_d():
 
 
 def main() -> int:
-    print("Bittensor Assistant — E2E test")
+    print("bitel — E2E test")
     print(f"LLM_BASE_URL={os.environ.get('LLM_BASE_URL')}")
     print(f"LLM_MODEL={os.environ.get('LLM_MODEL')}")
     print()
