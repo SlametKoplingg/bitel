@@ -1,0 +1,16 @@
+# Bittensor Developer AI Assistant — dependensi.
+# Install: .venv/bin/pip install -r requirements.txt
+litellm==1.112.2
+httpx==0.29.0
+fastapi==0.165.2
+uvicorn==0.55.0
+# cryptography: verifikasi quote TDX (tools/_tdx.py) — parsing X.509,
+# ECDSA P-256, dan CRL. Tanpa ini cek_atestasi tidak bisa memverifikasi
+# quote secara kriptografis.
+cryptography==51.0.1
+# bittensor SDK: jalur utama cek_subnet (async bt.Client +
+# bt.metagraph.fetch). Di VM ini jalurnya JALAN — kegagalan awal
+# disebabkan pemakaian bt.Subtensor (sync) untuk fetch async, bukan
+# proxy. Proxy env harus tetap ada (transport websockets membaca proxy
+# dari env).
+bittensor==11.3.8

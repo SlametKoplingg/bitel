@@ -1,0 +1,29 @@
+# File sensitif — JANGAN commit.
+# .env berisi konfigurasi backend (bisa berisi API key asli).
+# .env.saygm berisi API key SayGM (subnet 28) — JANGAN PERNAH commit.
+.env
+.env.saygm
+.env.*
+!.env.example
+
+# Virtual environment Python.
+.venv/
+venv/
+
+# Cache + bytecode Python.
+__pycache__/
+*.py[cod]
+*.pyc
+
+# Backup rollback edit_file (isi file sebelum edit).
+*.bak
+
+# Artefak media-generation (duplikat logo + metadata, bukan bagian proyek).
+assets/media-generation-*
+
+# macOS.
+.DS_Store
+
+# Editor.
+.vscode/
+.idea/
