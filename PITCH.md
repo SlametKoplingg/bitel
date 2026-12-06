@@ -1,65 +1,65 @@
 # bitel — Pitch & Go-to-Market
 
-**Satu kalimat:** Asisten AI buat developer Bittensor — bantu pilih subnet, tes inference, dan verifikasi output dengan yakin, bukan tebak-tebakan.
+**In one sentence:** An AI assistant for Bittensor developers — help pick subnets, test inference, and verify outputs with confidence, not guesswork.
 
-## Masalah (nyata, dirasakan developer)
+## The problem (real, felt by developers)
 
-Bittensor punya puluhan subnet inference, tapi developer yang mau pakai bingung:
+Bittensor has dozens of inference subnets, but developers who want to use them are stuck:
 
-1. **Subnet mana yang bagus?** Tidak ada cara cepat membandingkan kualitas output, latensi, dan harga antar subnet. Developer harus coba satu-satu secara manual.
-2. **Output-nya bisa dipercaya?** Inference dari subnet desentralisasi tidak ada jaminan kualitas. Satu jawaban bagus belum tentu konsisten — developer tidak tahu seberapa bisa output itu diandalkan.
-3. **TEE-nya beneran?** Beberapa subnet mengklaim jalan di Trusted Execution Environment (Intel TDX), tapi tidak ada cara mudah buat developer memverifikasi klaim itu sendiri.
-4. **Dokumentasi tersebar.** Informasi subnet, harga, dan cara pakai tersebar di banyak tempat — developer baru butuh waktu lama buat onboarding.
+1. **Which subnet is good?** There is no quick way to compare output quality, latency, and price across subnets. Developers have to try them one by one, manually.
+2. **Can the output be trusted?** Inference from decentralized subnets comes with no quality guarantee. One good answer does not mean consistency — developers don't know how much the output can be relied on.
+3. **Is the TEE real?** Some subnets claim to run in a Trusted Execution Environment (Intel TDX), but there is no easy way for developers to verify that claim themselves.
+4. **Documentation is scattered.** Subnet info, pricing, and how-to guides are scattered across many places — new developers take a long time to onboard.
 
-Akibatnya: developer buang waktu berjam-jam buat riset manual, salah pilih subnet, atau ragu pakai inference desentralisasi sama sekali.
+As a result: developers waste hours on manual research, pick the wrong subnet, or hesitate to use decentralized inference at all.
 
-## Target pengguna
+## Target users
 
-1. **Developer aplikasi** yang membangun di atas subnet inference Bittensor (butuh pilih subnet + tes output).
-2. **Tim subnet** yang mau memvalidasi kualitas subnet mereka sendiri sebelum promosi.
-3. **Validator / miner** yang mengevaluasi kualitas subnet.
-4. **Developer baru** yang onboarding ke ekosistem Bittensor dan butuh panduan cepat.
+1. **Application developers** building on Bittensor inference subnets (need to pick a subnet + test outputs).
+2. **Subnet teams** that want to validate the quality of their own subnet before promoting it.
+3. **Validators / miners** evaluating subnet quality.
+4. **New developers** onboarding to the Bittensor ecosystem who need a quick guide.
 
-## Solusi: bitel
+## The solution: bitel
 
-Asisten AI (chat + web) dengan 7 tool khusus Bittensor:
+An AI assistant (chat + web) with 7 Bittensor-specific tools:
 
-- **cek_subnet** — info subnet live dari chain (neuron, harga, stake, emisi).
-- **test_inference** — tes inference ke subnet, plus mode banding: satu prompt ke beberapa endpoint sekaligus, lalu bandingkan jawaban, latensi, dan biaya.
-- **verifikasi_output** — verifikasi kualitas output secara statistik (sampling + batas error Clopper-Pearson + tamper check), jadi developer tahu seberapa bisa output diandalkan — bukan dari satu jawaban saja.
-- **cek_atestasi** — verifikasi quote TDX (Intel DCAP) sampai ke root CA, jadi klaim TEE bisa dicek, bukan sekadar dipercaya.
-- **ambil_docs** — ambil + ringkas dokumentasi Bittensor (semantic search, multi-sumber).
-- **edit_file + run_command** — bantu developer mengubah kode dan mendiagnosis error saat integrasi.
+- **cek_subnet** — live subnet info from the chain (neurons, price, stake, emissions).
+- **test_inference** — test inference on a subnet, plus a compare mode: one prompt to several endpoints at once, then compare answers, latency, and cost.
+- **verifikasi_output** — verify output quality statistically (sampling + Clopper-Pearson error bound + tamper check), so developers know how much the output can be relied on — not from a single answer alone.
+- **cek_atestasi** — verify TDX quotes (Intel DCAP) all the way to the root CA, so TEE claims can be checked, not just trusted.
+- **ambil_docs** — fetch + summarize Bittensor documentation (semantic search, multi-source).
+- **edit_file + run_command** — help developers change code and diagnose errors during integration.
 
-Backend inference memakai subnet Bittensor sendiri (SayGM, subnet 28) — bitel makan dog food-nya sendiri.
+The inference backend uses a Bittensor subnet itself (SayGM, subnet 28) — bitel eats its own dog food.
 
-## Kenapa sekarang & kenapa menang
+## Why now & why we win
 
-- Ekosistem Bittensor terus tumbuh (puluhan subnet aktif), tapi tooling developer masih minim — celahnya nyata dan belum diisi.
-- Pembeda bitel bukan sekadar "chatbot Bittensor": **verifikasi output statistik + verifikasi atestasi TDX** adalah kemampuan yang tidak dimiliki tool lain. Developer tidak cuma dapat jawaban, tapi dapat **keyakinan**.
-- Dibangun di atas pola yang terbukti (agent loop + tool + transport OpenAI-compatible), dites 55/55 lolos, dan backend-nya bisa diganti ke provider inference Bittensor mana pun tanpa ubah kode.
+- The Bittensor ecosystem keeps growing (dozens of active subnets), but developer tooling is still minimal — the gap is real and unfilled.
+- What sets bitel apart is not just being a "Bittensor chatbot": **statistical output verification + TDX attestation verification** are capabilities no other tool has. Developers don't just get an answer, they get **confidence**.
+- Built on a proven pattern (agent loop + tools + OpenAI-compatible transport), tested 64/64 passing, and the backend can be swapped to any Bittensor inference provider without changing code.
 
 ## Go-to-market
 
-1. **Open-source, gratis dipakai.** Repo publik di GitHub (SlametKoplingg/bitel) dengan setup jelas — developer bisa jalanin sendiri dalam hitungan menit.
-2. **Masuk ke komunitas developer Bittensor.** Demo di Discord / X Bittensor, dokumentasi yang menjawab pertanyaan paling umum ("subnet mana buat X?", "output ini bisa dipercaya?").
-3. **Jadi rujukan di dokumentasi.** Target: bitel disebut sebagai tool bantu saat developer memilih dan mengetes subnet inference.
-4. **Iterasi dari feedback developer.** Fitur berikutnya diprioritaskan dari masalah nyata yang dilaporkan pengguna (mis. subnet yang paling sering dibandingkan, jenis verifikasi yang paling dibutuhkan).
+1. **Open-source, free to use.** Public repo on GitHub (SlametKoplingg/bitel) with a clear setup — developers can run it themselves in minutes.
+2. **Reach the Bittensor developer community.** Demos on Bittensor Discord / X, documentation that answers the most common questions ("which subnet for X?", "can this output be trusted?").
+3. **Become a reference in the documentation.** Goal: bitel is mentioned as the helper tool when developers choose and test inference subnets.
+4. **Iterate from developer feedback.** Next features are prioritized from real problems reported by users (e.g. which subnets are compared most often, which verification types are needed most).
 
-## Keberlanjutan (sustainability)
+## Sustainability
 
-- **Biaya operasional rendah:** backend inference memakai subnet Bittensor (bayar per token, tanpa server mahal); versi self-host gratis.
-- **Model terbuka:** inti tetap open-source. Ke depan, versi hosted (tanpa setup) bisa jadi opsi berbayar ringan buat tim yang tidak mau self-host — inti gratisnya tetap jalan.
-- **Dipelihara komunitas:** tool yang dipakai developer cenderung dikontribusi balik (subnet baru, perbaikan docs, template verifikasi).
+- **Low operating cost:** the inference backend uses Bittensor subnets (pay per token, no expensive servers); the self-hosted version is free.
+- **Open model:** the core stays open-source. In the future, a hosted version (no setup) could become a light paid option for teams that don't want to self-host — the free core keeps running.
+- **Community-maintained:** tools developers use tend to get contributions back (new subnets, doc fixes, verification templates).
 
-## Ringkasan buat juri
+## Summary for the judges
 
-| Kriteria (Track 3) | Bukti di bitel |
+| Criterion (Track 3) | Evidence in bitel |
 |---|---|
-| Kualitas produk & UX (30%) | Web UI baru (gelap, GSAP, logo), chat + tool terpadu, dites lokal 4 endpoint lolos |
-| Kedalaman integrasi (25%) | cek_subnet live dari chain, test_inference + banding multi-subnet, backend SayGM (SN28) |
-| Potensi pasar (20%) | Masalah nyata developer, target pengguna jelas, go-to-market + keberlanjutan di atas |
-| Inovasi (15%) | Verifikasi output statistik + verifikasi atestasi TDX — pembeda yang tidak dimiliki tool lain |
-| Eksekusi teknis (10%) | 55 tes, 0 gagal; arsitektur rapi; error handling + retry |
+| Product quality & UX (30%) | New Web UI (dark, GSAP, logo), integrated chat + tools, tested locally with 4 endpoints passing |
+| Integration depth (25%) | Live cek_subnet from the chain, test_inference + multi-subnet comparison, SayGM backend (SN28) |
+| Market potential (20%) | Real developer problems, clear target users, go-to-market + sustainability above |
+| Innovation (15%) | Statistical output verification + TDX attestation verification — a differentiator no other tool has |
+| Technical execution (10%) | 64 checks, 0 failures; clean architecture; error handling + retry |
 
-**Status:** prototipe jalan (lokal), repo publik, deploy live + video demo menyusul sebelum deadline 12 Jan 2027.
+**Status:** working prototype (local), public repo, live deployment + demo video coming before the 12 Jan 2027 deadline.

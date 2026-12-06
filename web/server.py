@@ -32,8 +32,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 
 def _load_dotenv(path: Path) -> None:
-    """Loader .env minimal (tanpa dependensi python-dotenv): KEY=VALUE,
-    baris kosong dan # diabaikan. Tidak menimpa env yang sudah ada."""
+    """Minimal .env loader (without the python-dotenv dependency): KEY=VALUE,
+    empty lines and # are ignored. Does not overwrite existing env."""
     if not path.is_file():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -51,8 +51,8 @@ _load_dotenv(PROJECT_ROOT / ".env")
 # Dev default: proxy lokal yang menangani auth ke api.packet.ai.
 os.environ.setdefault("LLM_BASE_URL", "http://127.0.0.1:8767/v1")
 os.environ.setdefault("LLM_MODEL", "nvidia-deepseek-v4-1-flash-nvfp4")
-# tools/_common.llm_chat menolak jalan kalau LLM_API_KEY kosong, padahal
-# proxy lokal mengabaikan key — jadi placeholder "proxy" saat dev.
+# tools/_common.llm_chat refuses to run if LLM_API_KEY is empty, even though
+# the local proxy ignores the key — so use a "proxy" placeholder in dev.
 os.environ.setdefault("LLM_API_KEY", "proxy")
 os.environ.setdefault("PORT", "8000")
 
@@ -68,12 +68,12 @@ WEB_DIR = Path(__file__).resolve().parent
 SYSTEM_PROMPT_PATH = WEB_DIR / "system_prompt.md"
 
 _FALLBACK_SYSTEM_PROMPT = """\
-Kamu adalah asisten AI untuk developer Bittensor. Bantu jawab pertanyaan
-soal subnet, TAO, inference, dokumentasi, dan verifikasi output. Pakai tools
-yang ada (cek_subnet, ambil_docs, test_inference, verifikasi_output,
-cek_atestasi, edit_file, run_command). Jawab ringkas dan jelas; kalau tidak
-yakin, katakan tidak yakin. JANGAN pernah klaim verifikasi/atestasi yang
-tidak dilakukan tool. Jawab dalam bahasa user (default Bahasa Indonesia).\
+You are an AI assistant for Bittensor developers. Help answer questions
+about subnets, TAO, inference, documentation, and output verification. Use
+the available tools (cek_subnet, ambil_docs, test_inference, verifikasi_output,
+cek_atestasi, edit_file, run_command). Answer concisely and clearly; if unsure,
+say so. NEVER claim verification/attestation that a tool did not perform.
+Answer in the user's language (default English).\
 """
 
 
@@ -103,18 +103,18 @@ def _friendly_error(exc: Exception) -> str:
     """Pesan error ramah (Indonesia) untuk kegagalan backend LLM."""
     text = str(exc).lower()
     if "rate limit" in text or "429" in text or "rate_limit" in text:
-        return ("Backend sedang rate limited (batas pemakaian gratis). "
-                "Coba lagi sebentar lagi — biasanya pulih dalam 1 menit.")
+        return ("Backend is rate limited (free tier usage limit). "
+                "Try again in a moment — it usually recovers within 1 minute.")
     if ("connect" in text or "refused" in text or "unreachable" in text
             or "name or service not known" in text):
-        return ("Backend LLM tidak bisa dihubungi. Cek apakah proxy lokal "
-                "http://127.0.0.1:8767 masih jalan, atau isi LLM_BASE_URL / "
-                "LLM_API_KEY dengan backend langsung.")
-    return f"Terjadi kesalahan saat memanggil backend: {exc}"
+        return ("Backend LLM cannot be reached. Check whether the local proxy "
+                "http://127.0.0.1:8767 is still running, or fill in LLM_BASE_URL / "
+                "LLM_API_KEY with a direct backend.")
+    return f"An error occurred while calling the backend: {exc}"
 
 
 def _backend_reachable() -> bool:
-    """Cek cepat apakah backend LLM menjawab (GET {base_url}/models)."""
+    """Quick check whether the backend LLM responds (GET {base_url}/models)."""
     cfg = load_llm_config()
     try:
         with http_client(timeout=3.0) as client:
@@ -162,7 +162,7 @@ def chat(req: ChatRequest):
         return ChatResponse(answer=result.get("answer") or "",
                             tool_calls=result.get("tool_calls") or [],
                             turns=result.get("turns") or 0)
-    except Exception as exc:  # noqa: BLE001 - error jadi jawaban ramah
+    except Exception as exc:  # noqa: BLE001 - error becomes a friendly answer
         return ChatResponse(answer=_friendly_error(exc), error=str(exc)[:300])
 
 

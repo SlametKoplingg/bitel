@@ -201,25 +201,25 @@
     <img class="logo" src="/logo.png" alt="Logo bitel" width="52" height="52">
     <div>
       <h1>bitel<span class="tag">BITTENSOR TOOL</span></h1>
-      <p>Asisten AI untuk developer Bittensor — tanya soal subnet, TAO, inference, dan verifikasi output.</p>
+      <p>AI assistant for Bittensor developers — ask about subnets, TAO, inference, and output verification.</p>
     </div>
   </div>
 </header>
-<div id="health">Memeriksa backend…</div>
+<div id="health">Checking backend…</div>
 <main>
   <div id="log">
     <div class="msg">
-      <div class="meta">Asisten</div>
+      <div class="meta">Assistant</div>
       Halo! Tanya apa saja soal Bittensor. Contoh: “Apa itu subnet 64 (Chutes)?” atau “Gimana cara test inference?”
     </div>
   </div>
 </main>
 <div id="composer">
   <div class="row">
-    <textarea id="input" rows="2" placeholder="Tulis pertanyaanmu di sini…" aria-label="Pertanyaan"></textarea>
-    <button id="send" type="button">Kirim</button>
+    <textarea id="input" rows="2" placeholder="Type your question here…" aria-label="Question"></textarea>
+    <button id="send" type="button">Send</button>
   </div>
-  <div class="hint">Jawaban memakai tools (cek subnet, docs, test inference, verifikasi). Kalau backend rate limited, tunggu sebentar lalu kirim lagi.</div>
+  <div class="hint">Answers use tools (subnet check, docs, inference test, verification). If the backend is rate limited, wait a moment then send again.</div>
 </div>
 <script>
 /* GSAP 3.15.1 by GreenSock - bundled inline, no CDN */
@@ -251,7 +251,7 @@ function addMsg(role, text, tools, isError) {
   div.className = 'msg' + (role === 'user' ? ' user' : '') + (isError ? ' error' : '');
   const meta = document.createElement('div');
   meta.className = 'meta';
-  meta.textContent = role === 'user' ? 'Kamu' : 'Asisten';
+  meta.textContent = role === 'user' ? 'You' : 'Assistant';
   div.appendChild(meta);
   const body = document.createElement('div');
   body.textContent = text;
@@ -291,11 +291,11 @@ async function refreshHealth() {
       healthEl.textContent = 'Backend OK — model: ' + h.model + ' (' + h.base_url + ')';
       healthEl.classList.remove('bad');
     } else {
-      healthEl.textContent = 'Backend TIDAK bisa dihubungi — model: ' + h.model + ' (' + h.base_url + '). Cek proxy lokal / env.';
+      healthEl.textContent = 'Backend UNREACHABLE — model: ' + h.model + ' (' + h.base_url + '). Check local proxy / env.';
       healthEl.classList.add('bad');
     }
   } catch (e) {
-    healthEl.textContent = 'Tidak bisa memeriksa status backend.';
+    healthEl.textContent = 'Cannot check backend status.';
     healthEl.classList.add('bad');
   }
 }
@@ -316,10 +316,10 @@ async function send() {
     });
     const data = await r.json();
     typing.remove();
-    addMsg('assistant', data.answer || '(jawaban kosong)', data.tool_calls, !!data.error);
+    addMsg('assistant', data.answer || '(empty answer)', data.tool_calls, !!data.error);
   } catch (e) {
     typing.remove();
-    addMsg('assistant', 'Tidak bisa menghubungi server. Cek koneksi lalu coba lagi.', null, true);
+    addMsg('assistant', 'Cannot reach the server. Check your connection then try again.', null, true);
   } finally {
     sendBtn.disabled = false;
     input.focus();

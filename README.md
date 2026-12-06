@@ -1,67 +1,67 @@
 # bitel — Bittensor Tool
 
-**bitel** adalah asisten AI untuk developer Bittensor: jawab pertanyaan soal subnet, bantu
-pilih model/subnet, test inference, dan verifikasi output model.
+**bitel** is an AI assistant for Bittensor developers: answer questions about subnets, help
+pick models/subnets, test inference, and verify model outputs.
 
-Proyek ini dibuat untuk **Bittensor Global Hackathon** (deadline submit
-12 Januari 2027). Track yang ditargetkan: **Track 3 — Build with Subnets**
-(utama) dan **Track 2 — Tools** dalam satu proyek; submit nanti di satu
-track (rekomendasi: Track 3).
+This project was built for the **Bittensor Global Hackathon** (submission deadline
+12 January 2027). Target track: **Track 3 — Build with Subnets**
+(primary) and **Track 2 — Tools** in one project; it will be submitted under one
+track (recommendation: Track 3).
 
-Proyek ini **baru**, bukan port dari proyek lain.
+This project is **new**, not a port of another project.
 
-## Masalah yang dipecahkan
+## The problem it solves
 
-Developer Bittensor yang mau pakai subnet inference menghadapi 4 hal:
+Bittensor developers who want to use inference subnets face 4 things:
 
-1. **Subnet mana yang bagus?** Puluhan subnet inference aktif, tapi tidak ada cara cepat membandingkan kualitas output, latensi, dan harga — developer harus coba satu-satu secara manual.
-2. **Output-nya bisa dipercaya?** Satu jawaban bagus belum tentu konsisten. Developer tidak tahu seberapa bisa output subnet diandalkan.
-3. **TEE-nya beneran?** Klaim Trusted Execution Environment (Intel TDX) tidak ada cara mudah buat diverifikasi sendiri.
-4. **Dokumentasi tersebar.** Info subnet, harga, dan cara pakai tersebar di banyak tempat — onboarding developer baru lambat.
+1. **Which subnet is good?** Dozens of inference subnets are active, but there is no quick way to compare output quality, latency, and price — developers have to try them one by one, manually.
+2. **Can the output be trusted?** One good answer does not mean consistency. Developers don't know how much a subnet's output can be relied on.
+3. **Is the TEE real?** Trusted Execution Environment (Intel TDX) claims have no easy way to be verified independently.
+4. **Documentation is scattered.** Subnet info, pricing, and how-to guides are scattered across many places — onboarding new developers is slow.
 
-**Siapa yang pakai bitel:** developer aplikasi di atas subnet Bittensor, tim subnet yang memvalidasi kualitas subnet mereka, validator/miner yang mengevaluasi subnet, dan developer baru yang onboarding ke Bittensor.
+**Who uses bitel:** application developers building on Bittensor subnets, subnet teams validating the quality of their own subnet, validators/miners evaluating subnets, and new developers onboarding to Bittensor.
 
-**Pembeda:** bukan sekadar chatbot — bitel memverifikasi output secara statistik (sampling + batas error Clopper-Pearson + tamper check) dan memverifikasi klaim atestasi TDX sampai ke root CA. Developer tidak cuma dapat jawaban, tapi dapat **keyakinan**.
+**Differentiator:** not just a chatbot — bitel verifies outputs statistically (sampling + Clopper-Pearson error bound + tamper check) and verifies TDX attestation claims all the way to the root CA. Developers don't just get an answer, they get **confidence**.
 
-Pitch lengkap + strategi go-to-market: lihat [PITCH.md](PITCH.md).
+Full pitch + go-to-market strategy: see [PITCH.md](PITCH.md).
 
-## Arsitektur
+## Architecture
 
 ```
 bittensor-assistant/
 ├── agent/
-│   └── agent_core.py      # Agent loop single-agent + function calling
-│                          # (litellm (a)completion polos, OpenAI-compatible)
-├── tools/                 # 7 tools, registry TOOLS di tools/__init__.py
-│   ├── _common.py         # http_client() (wajib dipakai — lihat bawah),
+│   └── agent_core.py      # Single-agent loop + function calling
+│                          # (plain litellm (a)completion, OpenAI-compatible)
+├── tools/                 # 7 tools, registry TOOLS in tools/__init__.py
+│   ├── _common.py         # http_client() (must be used — see below),
 │   │                      # llm_chat(), sandbox workspace
-│   ├── _tdx.py            # Parser + verifier quote TDX (DCAP, ECDSA
-│   │                      # P-256, rantai PCK, collateral Intel PCS)
-│   ├── _tdx_roots/        # Intel SGX Root CA (PEM, di-pin fingerprint)
-│   ├── cek_subnet.py      # Info subnet (SDK bittensor, fallback taostats)
-│   ├── ambil_docs.py      # Ambil + ringkas dokumentasi/halaman web
-│   ├── test_inference.py  # Panggil endpoint inference OpenAI-compatible
-│   ├── verifikasi_output.py # Verifikasi output: Clopper-Pearson + tamper check
-│   ├── cek_atestasi.py    # Cek klaim atestasi TDX endpoint
-│   ├── edit_file.py       # Baca/tulis file di workspace
-│   └── run_command.py     # Jalankan perintah shell (terbatas, aman)
+│   ├── _tdx.py            # TDX quote parser + verifier (DCAP, ECDSA
+│   │                      # P-256, PCK chain, Intel PCS collateral)
+│   ├── _tdx_roots/        # Intel SGX Root CA (PEM, fingerprint-pinned)
+│   ├── cek_subnet.py      # Subnet info (bittensor SDK, taostats fallback)
+│   ├── ambil_docs.py      # Fetch + summarize documentation/web pages
+│   ├── test_inference.py  # Call OpenAI-compatible inference endpoints
+│   ├── verifikasi_output.py # Output verification: Clopper-Pearson + tamper check
+│   ├── cek_atestasi.py    # Check TDX attestation claims of endpoints
+│   ├── edit_file.py       # Read/write files in the workspace
+│   └── run_command.py     # Run shell commands (limited, safe)
 ├── web/
-│   ├── server.py          # Backend FastAPI: /, /api/health, /api/chat
-│   ├── index.html         # Playground chat (satu file, responsif, HP-friendly)
-│   └── system_prompt.md   # System prompt Bittensor (default server)
+│   ├── server.py          # FastAPI backend: /, /api/health, /api/chat
+│   ├── index.html         # Chat playground (single file, responsive, phone-friendly)
+│   └── system_prompt.md   # Bittensor system prompt (server default)
 └── tests/
-    ├── test_agent_core.py # Self-test agent core
-    ├── test_tools.py      # Test 7 tools (9 test)
-    ├── test_tdx.py        # Test verifier TDX: quote sintetis (valid,
-    │                      # tamper, root salah, debug, revoked, stale)
-    │                      # + signature collateral PCS asli
-    └── test_e2e.py        # End-to-end: agent + tools + server web
+    ├── test_agent_core.py # Agent core self-test
+    ├── test_tools.py      # Test 7 tools (9 tests)
+    ├── test_tdx.py        # Test TDX verifier: synthetic quotes (valid,
+    │                      # tampered, wrong root, debug, revoked, stale)
+    │                      # + real PCS collateral signatures
+    └── test_e2e.py        # End-to-end: agent + tools + web server
 ```
 
-Kontrak tool: tiap tool `def <nama>(**kwargs) -> dict` mengembalikan
-`{"ok": bool, ...}`; error dikembalikan sebagai
-`{"ok": False, "error": ...}` dan **tidak pernah raise**. Tiap tool punya
-`TOOL_SPEC` format OpenAI function-calling.
+Tool contract: each tool `def <name>(**kwargs) -> dict` returns
+`{"ok": bool, ...}`; errors are returned as
+`{"ok": False, "error": ...}` and **never raise**. Each tool has a
+`TOOL_SPEC` in OpenAI function-calling format.
 
 ## Setup
 
@@ -69,192 +69,185 @@ Kontrak tool: tiap tool `def <nama>(**kwargs) -> dict` mengembalikan
 cd ~/workspace/bittensor-assistant
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env   # opsional; default dev sudah mengarah ke proxy lokal
+cp .env.example .env   # optional; dev default already points to the local proxy
 ```
 
-Variabel env:
+Environment variables:
 
-| Variabel | Default (dev) | Keterangan |
+| Variable | Default (dev) | Description |
 |---|---|---|
-| `LLM_BASE_URL` | `http://127.0.0.1:8767/v1` | Proxy lokal packet.ai (menangani auth). Direct: `https://api.packet.ai/v1` |
-| `LLM_MODEL` | `nvidia-deepseek-v4-1-flash-nvfp4` | Model backend |
-| `LLM_API_KEY` | `proxy` (placeholder) | Wajib terisi (placeholder) karena `tools` menolak key kosong. Direct URL butuh key asli |
-| `PORT` | `8000` | Port server web |
+| `LLM_BASE_URL` | `http://127.0.0.1:8767/v1` | Local packet.ai proxy (handles auth). Direct: `https://api.packet.ai/v1` |
+| `LLM_MODEL` | `nvidia-deepseek-v4-1-flash-nvfp4` | Backend model |
+| `LLM_API_KEY` | `proxy` (placeholder) | Must be set (placeholder) because `tools` reject an empty key. A direct URL needs a real key |
+| `PORT` | `8000` | Web server port |
 
-**Jangan pernah** menulis API key asli ke file yang di-commit, dan jangan
-print key ke log.
+**Never** write a real API key into a committed file, and never
+print a key to the log.
 
-## Menjalankan server
+## Running the server
 
 ```bash
 .venv/bin/python web/server.py
-# lalu buka http://localhost:8000
+# then open http://localhost:8000
 ```
 
-Atau dengan uvicorn langsung:
+Or with uvicorn directly:
 
 ```bash
 .venv/bin/uvicorn web.server:app --host 0.0.0.0 --port 8000
 ```
 
-Endpoint:
+Endpoints:
 
-- `GET /` — halaman playground chat.
-- `GET /api/health` — status, model, `base_url` (tanpa key), dan apakah
-  backend bisa dihubungi.
-- `POST /api/chat` `{"message": "..."}` — menjalankan agent dengan system
-  prompt Bittensor + 7 tools; mengembalikan
+- `GET /` — chat playground page.
+- `GET /api/health` — status, model, `base_url` (without key), and whether
+  the backend is reachable.
+- `POST /api/chat` `{"message": "..."}` — runs the agent with the
+  Bittensor system prompt + 7 tools; returns
   `{"answer", "tool_calls", "turns", "error"}`.
 
 ## Playground
 
-Buka `http://localhost:8000` di browser HP/laptop. Ketik pertanyaan, mis.:
+Open `http://localhost:8000` in a phone/laptop browser. Type a question, e.g.:
 
-- "Apa itu subnet 64 (Chutes) di Bittensor?"
-- "Subnet mana yang bagus buat inference teks?"
-- "Test inference: jawab 2+2"
+- "What is subnet 64 (Chutes) in Bittensor?"
+- "Which subnet is good for text inference?"
+- "Test inference: answer 2+2"
 
-Jawaban menampilkan chip tool yang dipakai (hijau = sukses, merah = gagal).
-Kalau backend rate limited, muncul pesan ramah "coba lagi sebentar".
+Answers show the tool chips used (green = success, red = failure).
+If the backend is rate limited, a friendly "try again in a moment" message appears.
 
-## Ganti backend ke Chutes / Targon nanti
+## Switching the backend to Chutes / Targon later
 
-Tidak perlu ubah kode — cukup env var (tanpa signup sekarang):
+No code changes needed — just env vars (no signup now):
 
 ```bash
-LLM_BASE_URL=https://<endpoint-chutes-atau-targon>/v1 \
-LLM_MODEL=<nama-model> \
-LLM_API_KEY=<key-asli> \
+LLM_BASE_URL=https://<chutes-or-targon-endpoint>/v1 \
+LLM_MODEL=<model-name> \
+LLM_API_KEY=<real-key> \
 .venv/bin/python web/server.py
 ```
 
-Backend apa pun yang OpenAI-compatible (`/chat/completions`) bisa dipakai,
-termasuk endpoint subnet Bittensor sendiri.
+Any OpenAI-compatible backend (`/chat/completions`) can be used,
+including Bittensor subnet endpoints themselves.
 
-## Daftar 7 tools
+## List of 7 tools
 
-| Tool | Fungsi |
+| Tool | Function |
 |---|---|
-| `cek_subnet` | Info subnet by netuid/nama (stake, emisi, neuron) |
-| `ambil_docs` | Ambil + ringkas dokumentasi / halaman web |
-| `test_inference` | Kirim prompt ke endpoint inference, laporkan jawaban + latensi + token; mode compare: prompt yang sama ke beberapa endpoint paralel, kembalikan `fastest` (latensi terendah) + `cheapest` (biaya terendah); mode smart: pilih sendiri subnet inference terbaik dari data chain LIVE lalu route ke sana (ranking + skor + alasan transparan) |
-| `verifikasi_output` | Verifikasi output vs kriteria (contains/json_schema/equals), bound error Clopper-Pearson, tamper check |
-| `cek_atestasi` | Verifikasi quote TDX BENERAN (rantai PCK → Intel Root CA, signature QE + quote, TCB + revocation via Intel PCS); tanpa quote hanya probing klaim |
-| `edit_file` | Baca/tulis file di workspace proyek |
-| `run_command` | Jalankan perintah shell di workspace (ada batas aman) |
+| `cek_subnet` | Subnet info by netuid/name (stake, emissions, neurons) |
+| `ambil_docs` | Fetch + summarize documentation / web pages |
+| `test_inference` | Send a prompt to an inference endpoint, report answer + latency + tokens; compare mode: the same prompt to several endpoints in parallel, returning `fastest` (lowest latency) + `cheapest` (lowest cost); smart mode: pick the best inference subnet from LIVE chain data and route to it (transparent ranking + score + reasons) |
+| `verifikasi_output` | Verify output vs criteria (contains/json_schema/equals), Clopper-Pearson error bound, tamper check |
+| `cek_atestasi` | Verify REAL TDX quotes (PCK chain → Intel Root CA, QE + quote signatures, TCB + revocation via Intel PCS); without a quote, only probing claims |
+| `edit_file` | Read/write files in the project workspace |
+| `run_command` | Run shell commands in the workspace (with safety limits) |
 
-## Banding multi-subnet & smart routing (`test_inference`)
+## Multi-subnet comparison & smart routing (`test_inference`)
 
-`test_inference` punya tiga mode (tetap 1 tool, bukan tool baru):
+`test_inference` has three modes (still 1 tool, not a new tool):
 
-- **Single endpoint** (default, perilaku lama): `test_inference(prompt=...)`
-  memanggil backend default dan mengembalikan jawaban + latensi + token +
-  estimasi biaya.
-- **Compare**: `test_inference(prompt=..., endpoints=[...])` mengirim prompt
-  yang SAMA ke semua endpoint SEKALIGUS secara paralel (httpx async) dan
-  mengembalikan perbandingan terstruktur: jawaban + latensi + token + biaya
-  tiap endpoint, plus `fastest` (latensi terendah) dan `cheapest` (biaya
-  terendah yang diketahui). Satu endpoint yang gagal tidak menggagalkan
-  yang lain (entrinya `ok: False`).
+- **Single endpoint** (default, old behavior): `test_inference(prompt=...)`
+  calls the default backend and returns answer + latency + tokens +
+  cost estimate.
+- **Compare**: `test_inference(prompt=..., endpoints=[...])` sends the
+  SAME prompt to all endpoints AT ONCE in parallel (httpx async) and
+  returns a structured comparison: answer + latency + tokens + cost
+  per endpoint, plus `fastest` (lowest latency) and `cheapest` (lowest
+  known cost). One failing endpoint does not fail the others
+  (its entry is `ok: False`).
 - **Smart routing**: `test_inference(prompt=..., mode="smart",
-  candidates=[28, 64, 4, 1], kriteria="seimbang")` — bitel memilih
-  sendiri subnet inference terbaik dari **data chain LIVE** (`cek_subnet`
-  per kandidat, paralel), lalu me-route prompt ke subnet itu. Skor
-  0–100 transparan: biaya 40% (harga endpoint USD/1M, atau harga alpha
-  sebagai proxy), kepercayaan 35% (`log10` total stake), kapasitas 25%
-  (jumlah neuron). `kriteria` bisa `seimbang` (default), `termurah`
-  (biaya 70%), atau `terpercaya` (trust 70%). Subnet skor tertinggi
-  yang **tidak bisa dipanggil** (Targon mati, Chutes butuh key berbayar,
-  Apex tanpa API) dilewati dengan alasan di `skipped`; kalau tidak ada
-  yang bisa dipanggil, tool gagal jujur (`ok: False` + ranking + cara
-  mengaktifkan) — tidak pernah fallback diam-diam ke backend dev.
-  Butuh `SAYGM_API_KEY` di env (atau `LLM_*` yang sudah di-swap ke
-  SayGM). Detail + rumus: `DOCS.md` §5.3; tes:
-  `tests/test_smart_routing.py` (9/9, termasuk SATU panggilan live
-  SayGM seharga $0,000002).
+  candidates=[28, 64, 4, 1], kriteria="seimbang")` — bitel picks
+  the best inference subnet itself from **LIVE chain data** (`cek_subnet`
+  per candidate, in parallel), then routes the prompt to that subnet. A
+  transparent 0–100 score: cost 40% (endpoint price USD/1M, or alpha
+  price as proxy), trust 35% (`log10` of total stake), capacity 25%
+  (neuron count). `kriteria` can be `seimbang` (default), `termurah`
+  (cost 70%), or `terpercaya` (trust 70%). The highest-scoring subnet
+  that **cannot be called** (Targon dead, Chutes needs a paid key,
+  Apex has no API) is skipped with a reason in `skipped`; if nothing
+  can be called, the tool fails honestly (`ok: False` + ranking + how
+  to enable) — never silently falling back to the dev backend.
+  Needs `SAYGM_API_KEY` in env (or `LLM_*` already swapped to
+  SayGM). Details + formula: `DOCS.md` §5.3; tests:
+  `tests/test_smart_routing.py` (9/9, including ONE live
+  SayGM call costing $0.000002).
 
-Tiap endpoint: `{"name"?, "base_url"?, "model"?, "api_key"?}` — field yang
-kosong diambil dari env `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY`.
-String polos dianggap model id. Daftar endpoint juga bisa lewat env var
-`INFERENCE_ENDPOINTS` (JSON list) supaya ganti ke Chutes/Targon nanti
-tidak perlu ubah kode:
+Each endpoint: `{"name"?, "base_url"?, "model"?, "api_key"?}` — empty fields
+are taken from env `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY`.
+A plain string is treated as a model id. The endpoint list can also come from
+the env var `INFERENCE_ENDPOINTS` (JSON list) so switching to Chutes/Targon later
+needs no code change:
 
 ```bash
 INFERENCE_ENDPOINTS='[{"name":"chutes-qwen","base_url":"https://llm.chutes.ai/v1","model":"Qwen/Qwen3-32B","api_key":"..."},
 {"name":"targon-deepseek","base_url":"https://api.targon.com/v1","model":"deepseek-ai/DeepSeek-V3.2","api_key":"..."}]'
 ```
 
-**Harga** (di `tools/_common.py`): DeepSeek packet.ai = gratis ($0, tier
-gratis). Chutes (riset Des 2026): Qwen3 32B $0.10 input / $0.42 output
-per 1M token, DeepSeek V3.2 $1.00 / $1.00, Gemma 4 31B ~$0.12 / $0.37.
-Model yang harganya tidak diketahui dilaporkan `"unknown"` — jangan
-pernah mengarang harga. **Harga bisa berubah; cek ulang sebelum submit.**
+**Pricing** (in `tools/_common.py`): DeepSeek packet.ai = free ($0, free
+tier). Chutes (Dec 2026 research): Qwen3 32B $0.10 input / $0.42 output
+per 1M tokens, DeepSeek V3.2 $1.00 / $1.00, Gemma 4 31B ~$0.12 / $0.37.
+Models with unknown prices are reported as `"unknown"` — never
+invent a price. **Prices can change; re-check before submitting.**
 
-**Batasan jujur:** perbandingan Chutes-vs-Targon yang sesungguhnya butuh
-akses inference (signup + key) yang ditunda user — sampai akses itu ada,
-jalur compare dibuktikan dengan server mock lokal + endpoint dev DeepSeek
-(lihat `tests/test_compare.py`). Jangan klaim sudah membandingkan
-Chutes vs Targon sebelum aksesnya dites.
+**Honest limitation:** a real Chutes-vs-Targon comparison needs
+inference access (signup + key) that the user postponed — until that access
+exists, the compare path is proven with a local mock server + the dev DeepSeek
+endpoint (see `tests/test_compare.py`). Don't claim Chutes vs Targon has been
+compared before that access is tested.
 
-- **Smart routing: hari ini hanya SayGM (SN28) yang bisa dipanggil
-  gratis** — Chutes butuh key berbayar, Targon mati (410), Apex tanpa
-  API — jadi router praktis selalu mendarat di SayGM dan mengatakannya
-  di `summary`/`skipped`. Endpoint inference gratis ke-2 masih dicari;
-  kalau ketemu, daftarkan di `SUBNET_ENDPOINTS`
-  (`tools/test_inference.py`). Selain itu, sumber biaya bisa tercampur
-  (`usd` vs `tao`) dalam satu ranking — lihat kolom `cost_source`
-  sebelum menafsirkan skor (detail: `DOCS.md` §5.7).
+- **Smart routing: today only SayGM (SN28) can be called for free** — Chutes needs a paid key, Targon is dead (410), Apex has no API — so the router practically always lands on SayGM and says so in `summary`/`skipped`. A second free inference endpoint is still being sought; if one is found, register it in `SUBNET_ENDPOINTS` (`tools/test_inference.py`). Also, cost sources can mix (`usd` vs `tao`) in one ranking — check the `cost_source` column before interpreting a score (details: `DOCS.md` §5.7).
 
-## Cara test
+## How to test
 
 ```bash
-.venv/bin/python -m pytest tests/ -v        # kalau pytest tersedia
-# atau langsung per file:
+.venv/bin/python -m pytest tests/ -v        # if pytest is available
+# or directly per file:
 .venv/bin/python tests/test_agent_core.py
 .venv/bin/python tests/test_tools.py
-.venv/bin/python tests/test_compare.py      # banding multi-subnet
+.venv/bin/python tests/test_compare.py      # multi-subnet comparison
 .venv/bin/python tests/test_smart_routing.py # smart routing (9/9)
-.venv/bin/python tests/test_e2e.py           # end-to-end (butuh backend hidup)
+.venv/bin/python tests/test_e2e.py           # end-to-end (needs a live backend)
 ```
 
-`test_e2e.py` menjalankan: (a) agent menjawab soal subnet 64 Chutes,
-(b) `test_inference` "What is 2+2?", (c) `verifikasi_output` kriteria
-contains, (d) start server, `GET /api/health` + `POST /api/chat`.
-Ada jeda antar panggilan LLM dan satu retry setelah 60 detik kalau kena
-rate limit.
+`test_e2e.py` runs: (a) the agent answers about subnet 64 Chutes,
+(b) `test_inference` "What is 2+2?", (c) `verifikasi_output` with a
+contains criterion, (d) starts the server, `GET /api/health` + `POST /api/chat`.
+There are pauses between LLM calls and one retry after 60 seconds if
+rate limited.
 
-## Batasan yang jujur
+## Honest limitations
 
-- **`cek_subnet` jalur utama adalah SDK `bittensor` (chain langsung)** —
-  memakai `bt.Client` (async) + `bt.metagraph.fetch`; di VM ini sudah
-  terverifikasi hidup (subnet 64 Chutes: 256 neuron, block, harga,
-  total stake). Kegagalan awal disebabkan pemakaian `bt.Subtensor`
-  (sync) untuk fetch async, bukan proxy. Fallback scraping
-  taostats.io tetap ada (dengan cache + degradasi jelas) kalau SDK
-  gagal; fallback TIDAK menyediakan `n_neurons` (halaman taostats
-  tidak mempublikasikannya). Kolom `source` di hasil tool menunjukkan
-  jalur mana yang dipakai.
-- **`cek_atestasi` memverifikasi quote TDX BENERAN** (tools/_tdx.py):
-  struktur quote v4/v5, rantai sertifikat PCK sampai Intel SGX Root
-  CA (di-pin, PEM dibundel di `tools/_tdx_roots/`), signature laporan
-  QE oleh kunci PCK, binding laporan QE ke attestation key, signature
-  quote, bit DEBUG, plus collateral Intel PCS (TCB info, QE identity,
-  PCK CRL) untuk status TCB + revocation. `verified=True` HANYA kalau
-  semua check lolos. Dua batasan jujur: (1) Root CA CRL TIDAK
-  disediakan Intel PCS, jadi sub-check revocation intermediate CA
-  dilewati (revocation PCK leaf tetap dicek via PCK CRL); (2) tanpa
-  quote (cuma URL endpoint), tool hanya bisa memprobing klaim TEE
-  yang dinyatakan endpoint — `verified` tetap False.
-- **DeepSeek free tier rate-limit** kalau dipanggil beruntun. Agent core
-  sudah retry 3x + backoff; kalau masih gagal, server menampilkan pesan
-  ramah dan user bisa coba lagi setelah ~1 menit.
-- **Biaya inference Bittensor ditunda** oleh user — belum ada integrasi
-  pembayaran / estimasi biaya on-chain TAO.
-- **httpx default rusak di VM ini**: `trust_env=True` crash karena gagal
-  parse entri IPv6 `[::1]` di `NO_PROXY`; `trust_env=False` saja gagal TLS
-  karena egress proxy MITM dengan CA sendiri. Solusinya sudah ada di
-  `tools/_common.py::http_client()` (proxy eksplisit + `verify=SSL_CERT_FILE`)
-  — **semua** pemakaian httpx di proyek ini wajib lewat helper itu.
-- **Tidak ada Gemma / Google / Kaggle** di proyek ini. Backend dev adalah
-  packet.ai DeepSeek lewat proxy lokal `http://127.0.0.1:8767/v1`; kalau
-  proxy mati, backend mengembalikan error yang jelas di `/api/chat`.
+- **`cek_subnet`'s main path is the `bittensor` SDK (direct chain)** —
+  using `bt.Client` (async) + `bt.metagraph.fetch`; verified live on this VM
+  (subnet 64 Chutes: 256 neurons, block, price,
+  total stake). The early failure was caused by using `bt.Subtensor`
+  (sync) for an async fetch, not the proxy. The taostats.io scraping
+  fallback remains (with cache + clear degradation) if the SDK
+  fails; the fallback does NOT provide `n_neurons` (the taostats
+  page doesn't publish it). The `source` column in the tool result shows
+  which path was used.
+- **`cek_atestasi` verifies REAL TDX quotes** (tools/_tdx.py):
+  quote v4/v5 structure, PCK certificate chain to the Intel SGX Root
+  CA (pinned, PEM bundled in `tools/_tdx_roots/`), QE report signature
+  by the PCK key, QE report binding to the attestation key, quote
+  signature, DEBUG bit, plus Intel PCS collateral (TCB info, QE identity,
+  PCK CRL) for TCB status + revocation. `verified=True` ONLY if
+  all checks pass. Two honest limitations: (1) the Root CA CRL is NOT
+  provided by Intel PCS, so the intermediate CA revocation sub-check
+  is skipped (PCK leaf revocation is still checked via the PCK CRL); (2) without
+  a quote (only an endpoint URL), the tool can only probe the TEE
+  claims the endpoint states — `verified` stays False.
+- **DeepSeek free tier rate-limits** when called in rapid succession. The agent core
+  already retries 3x + backoff; if it still fails, the server shows a
+  friendly message and the user can try again after ~1 minute.
+- **Bittensor inference costs postponed** by the user — no payment
+  integration / on-chain TAO cost estimate yet.
+- **httpx default is broken on this VM**: `trust_env=True` crashes because it fails
+  to parse the IPv6 `[::1]` entry in `NO_PROXY`; `trust_env=False` alone fails TLS
+  because the egress proxy MITMs with its own CA. The fix is already in
+  `tools/_common.py::http_client()` (explicit proxy + `verify=SSL_CERT_FILE`)
+  — **all** httpx usage in this project must go through that helper.
+- **No Gemma / Google / Kaggle** in this project. The dev backend is
+  packet.ai DeepSeek via the local proxy `http://127.0.0.1:8767/v1`; if
+  the proxy is down, the backend returns a clear error at `/api/chat`.

@@ -1,29 +1,29 @@
-# bitel — Dokumentasi (DOCS.md)
+# bitel — Documentation (DOCS.md)
 
-**bitel** (Bittensor Tool) adalah asisten AI untuk developer Bittensor: menjawab
-pertanyaan soal subnet, membantu memilih model/subnet, menjalankan test
-inference, dan memverifikasi output model — dengan bukti, bukan klaim.
+**bitel** (Bittensor Tool) is an AI assistant for Bittensor developers: answering
+questions about subnets, helping pick models/subnets, running inference
+tests, and verifying model outputs — with evidence, not claims.
 
-Dokumen ini menjelaskan semua fitur dan komponen secara detail. Semua klaim
-di sini merujuk ke kode yang sebenarnya di repo ini (lihat tautan file).
-Kalau ada yang belum bisa atau belum terverifikasi, ditulis jujur di
-[bagian Batasan](#13-keamanan--batasan-yang-jujur).
+This document explains all features and components in detail. Every claim
+here refers to the actual code in this repo (see the file links).
+Anything not yet possible or not yet verified is written honestly in
+[the Limitations section](#13-security--honest-limitations).
 
-Proyek ini dibuat untuk **Bittensor Global Hackathon** (deadline submit
-12 Januari 2027). Track yang ditargetkan: **Track 3 — Build with Subnets**
-(utama) dan **Track 2 — Tools** dalam satu proyek; submit nanti di satu
-track (rekomendasi: Track 3). Proyek ini **baru**, bukan port dari proyek
-lain. Solo project.
+This project was built for the **Bittensor Global Hackathon** (submission deadline
+12 January 2027). Target track: **Track 3 — Build with Subnets**
+(primary) and **Track 2 — Tools** in one project; it will be submitted under one
+track (recommendation: Track 3). This project is **new**, not a port of
+another project. Solo project.
 
-> Ringkasan singkat (untuk yang buru-buru): lihat [`README.md`](README.md).
-> Dokumen ini adalah versi lengkapnya.
+> Short version (if you're in a hurry): see [`README.md`](README.md).
+> This document is the complete version.
 
 ---
 
-## Daftar isi
+## Table of contents
 
-1. [Gambaran umum](#1-gambaran-umum)
-2. [Arsitektur & komponen](#2-arsitektur--komponen)
+1. [Overview](#1-overview)
+2. [Architecture & components](#2-architecture--components)
 3. [Tool 1 — cek_subnet](#3-tool-1--cek_subnet)
 4. [Tool 2 — ambil_docs](#4-tool-2--ambil_docs)
 5. [Tool 3 — test_inference](#5-tool-3--test_inference)
@@ -31,46 +31,46 @@ lain. Solo project.
 7. [Tool 5 — cek_atestasi](#7-tool-5--cek_atestasi)
 8. [Tool 6 — edit_file](#8-tool-6--edit_file)
 9. [Tool 7 — run_command](#9-tool-7--run_command)
-10. [Backend & konfigurasi](#10-backend--konfigurasi)
+10. [Backend & configuration](#10-backend--configuration)
 11. [Web UI](#11-web-ui)
 12. [Testing](#12-testing)
-13. [Keamanan & batasan yang jujur](#13-keamanan--batasan-yang-jujur)
-14. [Struktur repo](#14-struktur-repo)
+13. [Security & honest limitations](#13-security--honest-limitations)
+14. [Repository structure](#14-repository-structure)
 
 ---
 
-## 1. Gambaran umum
+## 1. Overview
 
-### 1.1 Apa itu bitel
+### 1.1 What is bitel
 
-bitel adalah asisten AI (agent) yang membantu developer Bittensor dalam
-tiga hal utama:
+bitel is an AI assistant (agent) that helps Bittensor developers with
+three main things:
 
-1. **Memahami subnet** — info subnet berdasarkan netuid atau nama
-   (`cek_subnet`), plus dokumentasi resmi Bittensor (`ambil_docs`).
-2. **Menguji inference** — kirim prompt ke endpoint inference yang
-   OpenAI-compatible, bandingkan beberapa endpoint sekaligus
-   (`test_inference`), lalu verifikasi outputnya secara statistik
+1. **Understanding subnets** — subnet info by netuid or name
+   (`cek_subnet`), plus official Bittensor documentation (`ambil_docs`).
+2. **Testing inference** — send prompts to OpenAI-compatible inference
+   endpoints, compare several endpoints at once
+   (`test_inference`), then verify the outputs statistically
    (`verifikasi_output`).
-3. **Memverifikasi kepercayaan** — cek apakah sebuah endpoint inference
-   benar-benar jalan di TEE (Intel TDX) dengan memverifikasi quote
-   attestasinya secara kriptografis (`cek_atestasi`).
+3. **Verifying trust** — check whether an inference endpoint really
+   runs in a TEE (Intel TDX) by verifying its attestation quote
+   cryptographically (`cek_atestasi`).
 
-Dua tool generik (`edit_file`, `run_command`) membuat agent bisa
-membaca/menulis file dan menjalankan perintah di workspace proyek —
-berguna saat developer minta agent memperbaiki kode atau menjalankan test.
+Two generic tools (`edit_file`, `run_command`) let the agent
+read/write files and run commands in the project workspace —
+useful when a developer asks the agent to fix code or run tests.
 
-### 1.2 Buat siapa
+### 1.2 Who it is for
 
-Developer Bittensor yang sedang:
+Bittensor developers who are:
 
-- memilih subnet/model inference untuk aplikasinya;
-- membandingkan harga dan latensi beberapa provider inference;
-- memastikan output model bisa dipercaya (bukan sekadar "kelihatan benar");
-- memastikan provider inference benar-benar jalan di TEE (bukan klaim
-  kosong).
+- choosing an inference subnet/model for their application;
+- comparing the price and latency of several inference providers;
+- making sure model outputs can be trusted (not just "look right");
+- making sure an inference provider really runs in a TEE (not an
+  empty claim).
 
-### 1.3 Cara kerja singkat
+### 1.3 How it works, briefly
 
 ```
 User (chat Web UI)
@@ -81,126 +81,126 @@ FastAPI (web/server.py)
    ▼
 Agent loop (agent/agent_core.py)
    │  litellm.acompletion (OpenAI-compatible, function calling)
-   │  → LLM minta tool → eksekusi tool → hasil balik ke LLM → ulang
-   │  → jawaban final (max 20 turn, max 40 tool call)
+   │  → LLM requests a tool → tool executes → result back to LLM → repeat
+   │  → final answer (max 20 turns, max 40 tool calls)
    ▼
-Tools (tools/*.py) → data nyata:
-   cek_subnet (chain Bittensor) · ambil_docs (docs.bittensor.com)
-   test_inference (endpoint LLM) · verifikasi_output (statistik)
-   cek_atestasi (quote TDX + Intel PCS) · edit_file · run_command
+Tools (tools/*.py) → real data:
+   cek_subnet (Bittensor chain) · ambil_docs (docs.bittensor.com)
+   test_inference (LLM endpoint) · verifikasi_output (statistics)
+   cek_atestasi (TDX quote + Intel PCS) · edit_file · run_command
 ```
 
-Agent **tidak pernah mengarang angka, nama subnet, atau status
-verifikasi**. Semua data faktual diambil lewat tool; klaim "terverifikasi"
-hanya boleh bersandar pada hasil `verifikasi_output` / `cek_atestasi`
-(aturan ini juga tertulis di [`web/system_prompt.md`](web/system_prompt.md)).
+The agent **never invents numbers, subnet names, or verification
+status**. All factual data comes through tools; a "verified" claim
+may only rest on `verifikasi_output` / `cek_atestasi` results
+(this rule is also written in [`web/system_prompt.md`](web/system_prompt.md)).
 
 ---
 
-## 2. Arsitektur & komponen
+## 2. Architecture & components
 
-### 2.1 Peta komponen
+### 2.1 Component map
 
-| Komponen | File | Peran |
+| Component | File | Role |
 |---|---|---|
-| Agent core / loop | [`agent/agent_core.py`](agent/agent_core.py) | Single-agent loop + function calling (litellm), budget, cap output tool |
-| Registry tools | [`tools/__init__.py`](tools/__init__.py) | `TOOLS`: dict nama → `{spec, func}` untuk 7 tools |
-| Helper bersama | [`tools/_common.py`](tools/_common.py) | Sandbox workspace, `http_client()`, `llm_chat()`/`llm_chat_async()`, tabel harga |
-| Verifier TDX | [`tools/_tdx.py`](tools/_tdx.py) + [`tools/_tdx_roots/`](tools/_tdx_roots/) | Parser + verifier quote TDX (DCAP, ECDSA P-256, rantai PCK, collateral Intel PCS) |
-| 7 tools | [`tools/cek_subnet.py`](tools/cek_subnet.py), [`tools/ambil_docs.py`](tools/ambil_docs.py), [`tools/test_inference.py`](tools/test_inference.py), [`tools/verifikasi_output.py`](tools/verifikasi_output.py), [`tools/cek_atestasi.py`](tools/cek_atestasi.py), [`tools/edit_file.py`](tools/edit_file.py), [`tools/run_command.py`](tools/run_command.py) | Lihat Bab 3–9 |
+| Agent core / loop | [`agent/agent_core.py`](agent/agent_core.py) | Single-agent loop + function calling (litellm), budget, tool output cap |
+| Tools registry | [`tools/__init__.py`](tools/__init__.py) | `TOOLS`: dict name → `{spec, func}` for 7 tools |
+| Shared helpers | [`tools/_common.py`](tools/_common.py) | Sandbox workspace, `http_client()`, `llm_chat()`/`llm_chat_async()`, price table |
+| TDX verifier | [`tools/_tdx.py`](tools/_tdx.py) + [`tools/_tdx_roots/`](tools/_tdx_roots/) | TDX quote parser + verifier (DCAP, ECDSA P-256, PCK chain, Intel PCS collateral) |
+| 7 tools | [`tools/cek_subnet.py`](tools/cek_subnet.py), [`tools/ambil_docs.py`](tools/ambil_docs.py), [`tools/test_inference.py`](tools/test_inference.py), [`tools/verifikasi_output.py`](tools/verifikasi_output.py), [`tools/cek_atestasi.py`](tools/cek_atestasi.py), [`tools/edit_file.py`](tools/edit_file.py), [`tools/run_command.py`](tools/run_command.py) | See Chapters 3–9 |
 | Web backend | [`web/server.py`](web/server.py) | FastAPI: `/`, `/api/health`, `/api/chat`, `/logo.png` |
-| Web UI | [`web/index.html`](web/index.html) | Playground chat satu file (GSAP inline, tanpa CDN) |
-| System prompt | [`web/system_prompt.md`](web/system_prompt.md) | Instruksi sistem agent (Bahasa Indonesia) |
-| Logo | [`assets/bitel-logo.png`](assets/bitel-logo.png) | Huruf B putih di background hitam, 1600×1600 |
-| Config contoh | [`.env.example`](.env.example) | Template env var (tanpa key asli) |
-| Dependensi | [`requirements.txt`](requirements.txt) | litellm, httpx, fastapi, uvicorn, cryptography, bittensor |
+| Web UI | [`web/index.html`](web/index.html) | Single-file chat playground (inline GSAP, no CDN) |
+| System prompt | [`web/system_prompt.md`](web/system_prompt.md) | Agent system instructions (English) |
+| Logo | [`assets/bitel-logo.png`](assets/bitel-logo.png) | White letter B on a black background, 1600×1600 |
+| Example config | [`.env.example`](.env.example) | Env var template (no real keys) |
+| Dependencies | [`requirements.txt`](requirements.txt) | litellm, httpx, fastapi, uvicorn, cryptography, bittensor |
 
 ### 2.2 Agent core (loop)
 
-File: [`agent/agent_core.py`](agent/agent_core.py). Pola ini ditulis ulang
-bersih dari kerangka agent ponai v7.13 (pola loop + budget + cap output),
-dengan transport yang diganti total ke litellm OpenAI-compatible. Tidak ada
-kode Gemma/Google/Kaggle di proyek ini.
+File: [`agent/agent_core.py`](agent/agent_core.py). This pattern was
+rewritten cleanly from the ponai v7.13 agent skeleton (loop + budget +
+output cap pattern), with the transport fully replaced by litellm
+OpenAI-compatible. There is no Gemma/Google/Kaggle code in this project.
 
-**Alur loop** (`run_agent` / `run_agent_sync`):
+**Loop flow** (`run_agent` / `run_agent_sync`):
 
-1. Kirim `messages` (system prompt + pesan user) + daftar tools ke LLM
-   lewat `litellm.acompletion` (model `openai/<LLM_MODEL>`,
-   `api_base` dari env).
-2. Kalau LLM mengembalikan `tool_calls`, eksekusi tiap tool
-   (`_execute_tool`), lalu append hasilnya sebagai pesan `role: "tool"`.
-3. Ulang sampai LLM memberi jawaban final (tanpa tool call) atau budget
-   habis.
+1. Send `messages` (system prompt + user message) + the tool list to the LLM
+   via `litellm.acompletion` (model `openai/<LLM_MODEL>`,
+   `api_base` from env).
+2. If the LLM returns `tool_calls`, execute each tool
+   (`_execute_tool`), then append the results as `role: "tool"` messages.
+3. Repeat until the LLM gives a final answer (no tool call) or the budget
+   runs out.
 
-**Budget & kontrol** (nilai dari ponai v7.13):
+**Budget & controls** (values from ponai v7.13):
 
-| Pengaturan | Nilai | Keterangan |
+| Setting | Value | Description |
 |---|---|---|
-| `temperature` | 0,2 | Sampling |
-| `max_tokens` | 4096 | Per panggilan LLM (DeepSeek "reasoning dulu", jadi harus besar) |
-| `max_turns` | 20 (default) | Batas iterasi LLM per tugas |
-| `max_tool_calls` | 40 (default) | Batas total eksekusi tool per tugas |
-| Cap output tool | 4000 karakter (head 2000 + tail 2000) | Supaya output tool besar tidak membanjiri context |
-| Retry LLM | 3x, backoff 2 dtk × percobaan | Hanya untuk error transient: rate limit, 429, 500, 502, 503, timeout, overloaded |
+| `temperature` | 0.2 | Sampling |
+| `max_tokens` | 4096 | Per LLM call (DeepSeek "reasons first", so it must be large) |
+| `max_turns` | 20 (default) | Max LLM iterations per task |
+| `max_tool_calls` | 40 (default) | Max total tool executions per task |
+| Tool output cap | 4000 characters (head 2000 + tail 2000) | So large tool outputs don't flood the context |
+| LLM retry | 3x, backoff 2s × attempt | Only for transient errors: rate limit, 429, 500, 502, 503, timeout, overloaded |
 
-**DeepSeek "reasoning dulu":** `content` bisa kosong sementara
-`reasoning_content` terisi. Agent membaca `content` dulu, lalu jatuh
-ke `reasoning_content` kalau `content` kosong — supaya tidak pulang
-dengan jawaban kosong.
+**DeepSeek "reasons first":** `content` can be empty while
+`reasoning_content` is filled. The agent reads `content` first, then falls
+back to `reasoning_content` if `content` is empty — so it doesn't come
+home with an empty answer.
 
-**Kontrak tool** (dipakai semua tool dan agent core):
+**Tool contract** (used by all tools and the agent core):
 
-- Tiap tool: `def <nama>(**kwargs) -> dict` yang mengembalikan dict
-  JSON-serializable dengan `{"ok": bool, ...}`.
-- Error dikembalikan sebagai `{"ok": False, "error": "..."}` — **tidak
-  pernah raise** (kalau tool raise, agent core mengubahnya jadi
+- Each tool: `def <name>(**kwargs) -> dict` returning a
+  JSON-serializable dict with `{"ok": bool, ...}`.
+- Errors are returned as `{"ok": False, "error": "..."}` — **never
+  raise** (if a tool raises, the agent core converts it to
   `{"ok": False, "error": ...}`).
-- Tiap tool punya `TOOL_SPEC` format OpenAI function-calling
+- Each tool has a `TOOL_SPEC` in OpenAI function-calling format
   (`name`, `description`, `parameters`).
 
-### 2.3 Transport LLM (OpenAI-compatible)
+### 2.3 LLM transport (OpenAI-compatible)
 
-Semua panggilan LLM memakai endpoint OpenAI-compatible
-(`POST {base_url}/chat/completions`). File
-[`tools/_common.py`](tools/_common.py) menyediakan:
+All LLM calls use OpenAI-compatible endpoints
+(`POST {base_url}/chat/completions`). The file
+[`tools/_common.py`](tools/_common.py) provides:
 
-- **`llm_config()`** — baca `LLM_BASE_URL` / `LLM_MODEL` /
-  `LLM_API_KEY` dari env. Default: base URL
+- **`llm_config()`** — reads `LLM_BASE_URL` / `LLM_MODEL` /
+  `LLM_API_KEY` from env. Defaults: base URL
   `https://api.packet.ai/v1`, model `nvidia-deepseek-v4-1-flash-nvfp4`.
-- **`llm_chat()`** (sync) dan **`llm_chat_async()`** (async, untuk
-  panggilan paralel di `test_inference`).
-  - `llm_chat_async` me-retry error transient (429, 500, 502, 503,
-    504, timeout, connection error) sampai 3x dengan backoff
-    2 dtk × percobaan + jitter acak, supaya panggilan paralel yang
-    sama-sama kena rate limit tidak retry berbarengan.
-  - Keduanya tidak pernah print atau mengembalikan API key.
-- **`http_client()`** — httpx client yang bekerja di balik egress proxy
-  VM ini. Ada dua gotcha yang sudah diperbaiki di sini (ditemukan saat
-  testing 6 Des 2026):
-  - httpx default (`trust_env=True`) crash karena gagal parse entri
-    IPv6 `[::1]` di `NO_PROXY` (`InvalidURL: Invalid port: ':1]'`).
-  - `trust_env=False` saja gagal verifikasi TLS, karena egress proxy
-    MITM dengan CA sendiri (verifikasi memakai bundle CA dari
+- **`llm_chat()`** (sync) and **`llm_chat_async()`** (async, for
+  parallel calls in `test_inference`).
+  - `llm_chat_async` retries transient errors (429, 500, 502, 503,
+    504, timeout, connection error) up to 3x with backoff
+    2s × attempt + random jitter, so parallel calls hit by the same
+    rate limit don't retry at the same moment.
+  - Neither ever prints or returns an API key.
+- **`http_client()`** — an httpx client that works behind this VM's
+  egress proxy. Two gotchas already fixed here (found during
+  testing on 6 Dec 2026):
+  - Default httpx (`trust_env=True`) crashes because it fails to parse the
+    IPv6 `[::1]` entry in `NO_PROXY` (`InvalidURL: Invalid port: ':1]'`).
+  - `trust_env=False` alone fails TLS verification, because the egress proxy
+    MITMs with its own CA (verification uses the CA bundle from
     `SSL_CERT_FILE`).
-  - Perbaikan: proxy eksplisit + `verify=SSL_CERT_FILE`, dan
-    `mounts` httpx supaya target localhost (`127.0.0.1` / `localhost`)
-    **bypass proxy** (proxy menolak target localhost) sementara URL
-    lain tetap lewat proxy.
-  - **Semua pemakaian httpx di proyek ini wajib lewat helper ini.**
-- **`estimate_cost_usd()` / `lookup_price()`** — estimasi biaya dari
-  tabel harga (lihat Bab 5.4). Model yang harganya tidak diketahui
-  dilaporkan `"unknown"` — tidak pernah mengarang harga.
+  - Fix: explicit proxy + `verify=SSL_CERT_FILE`, and
+    httpx `mounts` so localhost targets (`127.0.0.1` / `localhost`)
+    **bypass the proxy** (the proxy rejects localhost targets) while other URLs
+    still go through the proxy.
+  - **All httpx usage in this project must go through this helper.**
+- **`estimate_cost_usd()` / `lookup_price()`** — cost estimates from
+  the price table (see Chapter 5.4). Models with unknown prices
+  are reported as `"unknown"` — never invent a price.
 - **Sandbox workspace** — `resolve_workspace()` /
-  `resolve_inside()` memastikan path file/perintah selalu berada di
-  dalam workspace proyek (default `~/workspace/bittensor-assistant`).
-  Path di luar workspace ditolak dengan `ValueError`.
+  `resolve_inside()` ensure file/command paths always stay inside
+  the project workspace (default `~/workspace/bittensor-assistant`).
+  Paths outside the workspace are rejected with a `ValueError`.
 
-### 2.4 Konfigurasi env (ringkas)
+### 2.4 Env configuration (summary)
 
-Lihat detail lengkap di [Bab 10](#10-backend--konfigurasi). Intinya:
-backend LLM diatur penuh lewat env var (`LLM_BASE_URL`,
-`LLM_MODEL`, `LLM_API_KEY`, `PORT`, `INFERENCE_ENDPOINTS`) — ganti
-backend tidak perlu ubah kode.
+See the full details in [Chapter 10](#10-backend--configuration). In short:
+backend LLM is fully controlled via env vars (`LLM_BASE_URL`,
+`LLM_MODEL`, `LLM_API_KEY`, `PORT`, `INFERENCE_ENDPOINTS`) — switching
+backends needs no code change.
 
 ---
 
@@ -208,79 +208,77 @@ backend tidak perlu ubah kode.
 
 **File:** [`tools/cek_subnet.py`](tools/cek_subnet.py)
 
-**Tujuan:** mendapatkan info tentang sebuah subnet Bittensor berdasarkan
-netuid (angka) atau nama. Tidak butuh API key — tool ini bicara langsung
-ke chain.
+**Purpose:** get info about a Bittensor subnet by netuid (number) or name. No API key needed — this tool talks directly to the chain.
 
-### 3.1 Parameter
+### 3.1 Parameters
 
-| Parameter | Tipe | Wajib | Keterangan |
+| Parameter | Type | Required | Description |
 |---|---|---|---|
-| `netuid` | integer | Salah satu dari `netuid`/`name` | Netuid subnet (0, 1, 4, 64, …) |
-| `name` | string | Salah satu dari `netuid`/`name` | Nama subnet, dicari sebagai substring case-insensitive (mis. `"chutes"`, `"apex"`, `"targon"`) |
-| `network` | string | Tidak (default `"finney"`) | Network Bittensor |
+| `netuid` | integer | One of `netuid`/`name` | Subnet netuid (0, 1, 4, 64, …) |
+| `name` | string | One of `netuid`/`name` | Subnet name, searched as a case-insensitive substring (e.g. `"chutes"`, `"apex"`, `"targon"`) |
+| `network` | string | No (default `"finney"`) | Bittensor network |
 
-Nama yang sudah dikenal (dipetakan langsung tanpa scan):
+Known names (mapped directly, no scan):
 `apex` → 1, `chutes` → 64, `targon` → 4, `redteam` → 61,
-`sn1` → 1, `sn64` → 64. Nama lain yang tidak dikenal dicari lewat
-fallback (lihat 3.3).
+`sn1` → 1, `sn64` → 64. Other unknown names are searched via
+the fallback (see 3.3).
 
-### 3.2 Jalur utama: SDK Bittensor (chain langsung)
+### 3.2 Main path: Bittensor SDK (direct chain)
 
-Tool memakai SDK resmi `bittensor` 11.x: `bt.Client` (async) +
-`bt.metagraph.fetch` di network `"finney"`, timeout 90 detik. Dua hal
-yang ditemukan saat testing (6 Des 2026) dan sudah diperbaiki:
+The tool uses the official `bittensor` 11.x SDK: `bt.Client` (async) +
+`bt.metagraph.fetch` on network `"finney"`, 90-second timeout. Two things
+found during testing (6 Dec 2026) and already fixed:
 
-1. `bt.Subtensor` adalah client **sync**; `bt.metagraph.fetch` bersifat
-   async dan butuh `bt.Client` (async) dengan `async with` / `connect`.
-   Memakai Subtensor untuk fetch async melempar `TypeError`.
-2. Transport `websockets` di SDK membaca proxy dari environment —
-   variabel env proxy **harus tetap ada**. Menghapusnya membuat TLS
-   handshake gagal (mengarah langsung ke IP proxy).
+1. `bt.Subtensor` is a **sync** client; `bt.metagraph.fetch` is
+   async and needs `bt.Client` (async) with `async with` / `connect`.
+   Using Subtensor for an async fetch throws a `TypeError`.
+2. The SDK's `websockets` transport reads the proxy from the environment —
+   the proxy env variables **must stay set**. Removing them makes the TLS
+   handshake fail (going straight to the proxy IP).
 
-**Info yang dikembalikan (jalur SDK):**
+**Info returned (SDK path):**
 
-| Field | Isi |
+| Field | Content |
 |---|---|
 | `source` | `"bittensor-sdk"` |
-| `netuid`, `name`, `symbol`, `mechid` | Identitas subnet |
-| `owner_hotkey`, `owner_coldkey` | Pemilik subnet |
-| `n_neurons`, `max_uids` | Jumlah neuron / kapasitas |
-| `tempo`, `block` | Tempo dan nomor blok saat diambil |
-| `price_tao` | Harga (TAO per alpha) |
-| `total_alpha` | Total alpha yang di-stake (dijumlah dari semua neuron) |
-| `total_stake_tao` | Total stake dalam TAO |
-| `total_emission` | Total emisi (alpha per blok) |
-| `identity` | Identitas subnet (bila ada) |
+| `netuid`, `name`, `symbol`, `mechid` | Subnet identity |
+| `owner_hotkey`, `owner_coldkey` | Subnet owner |
+| `n_neurons`, `max_uids` | Neuron count / capacity |
+| `tempo`, `block` | Tempo and block number at fetch time |
+| `price_tao` | Price (TAO per alpha) |
+| `total_alpha` | Total staked alpha (summed from all neurons) |
+| `total_stake_tao` | Total stake in TAO |
+| `total_emission` | Total emissions (alpha per block) |
+| `identity` | Subnet identity (if any) |
 
-Nilai stake/emisi di SDK berupa objek `Balance`: tool memakai `.alpha`
-untuk jumlah alpha dan `.tao` untuk jumlah TAO (memanggil `float()`
-langsung pada objek itu akan gagal).
+Stake/emission values in the SDK are `Balance` objects: the tool uses `.alpha`
+for alpha amounts and `.tao` for TAO amounts (calling `float()`
+directly on that object fails).
 
-**Contoh terverifikasi live (6 Des 2026):** subnet 64 (Chutes) →
-256 neuron, blok 9.661.045, harga 0,05827 TAO/alpha, total alpha
-2.725.999, total stake 5.545.011 TAO, emisi 295,2 alpha/blok.
-Subnet 1 (Apex) → 256 neuron. Nama `"targon"` → netuid 4.
+**Live-verified example (6 Dec 2026):** subnet 64 (Chutes) →
+256 neurons, block 9,661,045, price 0.05827 TAO/alpha, total alpha
+2,725,999, total stake 5,545,011 TAO, emissions 295.2 alpha/block.
+Subnet 1 (Apex) → 256 neurons. Name `"targon"` → netuid 4.
 
-### 3.3 Jalur fallback: taostats.io
+### 3.3 Fallback path: taostats.io
 
-Kalau SDK gagal (mis. chain tidak bisa dihubungi), tool jatuh ke
-scraping halaman publik `taostats.io/subnets/<netuid>` (tanpa key —
-API v1 taostats butuh key, jadi yang dipakai halaman HTML-nya).
-Halaman itu menyematkan metadata subnet + statistik detail di payload
-RSC-nya. Daftar subnet di-cache 10 menit.
+If the SDK fails (e.g. the chain can't be reached), the tool falls back to
+scraping the public page `taostats.io/subnets/<netuid>` (no key —
+the taostats v1 API needs a key, so the HTML page is used).
+That page embeds subnet metadata + detailed statistics in its
+RSC payload. The subnet list is cached for 10 minutes.
 
-Field `source` di hasil menunjukkan jalur mana yang dipakai
-(`"bittensor-sdk"` atau `"taostats-html"`).
+The `source` field in the result shows which path was used
+(`"bittensor-sdk"` or `"taostats-html"`).
 
-**Batasan fallback (jujur):** `n_neurons` **tidak tersedia** (halaman
-taostats tidak mempublikasikannya) — field itu `null` di jalur ini.
-Hasil fallback juga menyediakan `github_repo`, `subnet_url`,
+**Honest fallback limitation:** `n_neurons` is **not available** (the
+taostats page doesn't publish it) — that field is `null` on this path.
+Fallback results also provide `github_repo`, `subnet_url`,
 `subnet_contact`, `description`, `rank`, `registration_timestamp`,
-`price_tao_per_alpha`, dan `alpha_staked` (bila bisa diparsing dari
-halaman).
+`price_tao_per_alpha`, and `alpha_staked` (if parseable from the
+page).
 
-### 3.4 Contoh pemakaian
+### 3.4 Usage example
 
 ```python
 from tools.cek_subnet import cek_subnet
@@ -289,7 +287,7 @@ cek_subnet(netuid=64)
 # {"ok": True, "source": "bittensor-sdk", "netuid": 64, "name": "Chutes",
 #  "n_neurons": 256, "price_tao": 0.05827, "total_stake_tao": 5545011, ...}
 
-cek_subnet(name="chutes")   # sama, lewat nama
+cek_subnet(name="chutes")   # same, by name
 cek_subnet(netuid=1)        # Apex
 cek_subnet(netuid=999999)   # {"ok": False, "error": ...} + "sdk_error"
 ```
@@ -300,62 +298,62 @@ cek_subnet(netuid=999999)   # {"ok": False, "error": ...} + "sdk_error"
 
 **File:** [`tools/ambil_docs.py`](tools/ambil_docs.py)
 
-**Tujuan:** mengambil halaman dokumentasi Bittensor
-(`docs.bittensor.com` secara default, atau URL tertentu) dan
-mengembalikan judul + kutipan teks yang relevan (maks ~4000 karakter
-per hasil). HTML dibersihkan (script/style/nav/footer/header dibuang)
-menjadi teks yang bisa dibaca.
+**Purpose:** fetch Bittensor documentation pages
+(`docs.bittensor.com` by default, or a specific URL) and
+return the title + relevant text excerpts (max ~4000 characters
+per result). HTML is cleaned (script/style/nav/footer/header removed)
+into readable text.
 
-### 4.1 Parameter
+### 4.1 Parameters
 
-| Parameter | Tipe | Wajib | Keterangan |
+| Parameter | Type | Required | Description |
 |---|---|---|---|
-| `url` | string (atau list) | Tidak (default `https://docs.bittensor.com/`) | URL docs yang diambil. **Hanya host yang diizinkan:** `docs.bittensor.com`, `bittensor.com`, `www.bittensor.com`. List di `url` sama artinya dengan `urls`. |
-| `urls` | array string | Tidak | Daftar URL yang diambil sekaligus (multi-sumber). |
-| `query` | string | Tidak | Kata kunci: kutipan dipusatkan pada kemunculan yang paling relevan. Query multi-kata memberi ranking relevansi (lihat 4.2). |
-| `max_chars` | integer | Tidak (default 4000) | Panjang maks kutipan per hasil (dibatasi 200–20000). |
-| `use_cache` | boolean | Tidak (default true) | Pakai cache fetch 10 menit. `false` memaksa fetch segar. |
+| `url` | string (or list) | No (default `https://docs.bittensor.com/`) | Docs URL to fetch. **Only allowed hosts:** `docs.bittensor.com`, `bittensor.com`, `www.bittensor.com`. A list in `url` means the same as `urls`. |
+| `urls` | array of strings | No | List of URLs to fetch at once (multi-source). |
+| `query` | string | No | Keywords: excerpts are centered on the most relevant occurrence. Multi-word queries give relevance ranking (see 4.2). |
+| `max_chars` | integer | No (default 4000) | Max excerpt length per result (clamped to 200–20000). |
+| `use_cache` | boolean | No (default true) | Use the 10-minute fetch cache. `false` forces a fresh fetch. |
 
-### 4.2 Semantic search / ranking relevansi
+### 4.2 Semantic search / relevance ranking
 
-Query dipecah menjadi istilah unik (lowercase). Setiap hasil diberi
-**skor relevansi**:
+The query is split into unique terms (lowercase). Each result gets a
+**relevance score**:
 
-- **+5** per istilah query berbeda yang ditemukan di halaman;
-- **+10** per kemunculan istilah di **judul**;
-- **+1** per kemunculan istilah di **teks** (dibatasi maks 20
-  kemunculan per istilah, supaya satu halaman panjang tidak menenggelamkan
-  yang lain).
+- **+5** per distinct query term found on the page;
+- **+10** per term occurrence in the **title**;
+- **+1** per term occurrence in the **text** (capped at 20
+  occurrences per term, so one long page doesn't drown out
+  the others).
 
-Hasil diurutkan dari skor tertinggi dulu; tiap hasil membawa field
-`score`. Query 1 istilah berperilaku seperti dulu (jendela dari
-kemunculan pertama, lead-in 500 karakter). Query multi-kata memilih
-jendela terbaik — jendela yang mengandung hit istilah terbanyak.
+Results are sorted highest score first; each result carries a
+`score` field. A 1-term query behaves as before (window from
+the first occurrence, 500-character lead-in). A multi-word query picks
+the best window — the window containing the most term hits.
 
-### 4.3 Multi-sumber
+### 4.3 Multi-source
 
-Parameter `urls` (list) mengambil beberapa halaman sekaligus. Setiap
-URL menjadi entri sendiri di `results`; **satu URL yang gagal (host
-ditolak / HTTP 404 / fetch gagal) tidak menggagalkan yang lain** —
-entrinya `ok: False` dengan error sendiri. Respons gabungan berisi:
+The `urls` parameter (list) fetches several pages at once. Each
+URL becomes its own entry in `results`; **one failing URL (host
+rejected / HTTP 404 / fetch failed) does not fail the others** —
+its entry is `ok: False` with its own error. The combined response contains:
 
-- `combined_excerpt` — gabungan kutipan dari semua URL yang berhasil;
-- `n_ok` / `n_failed` — jumlah URL berhasil / gagal;
-- `results` — daftar per-URL (sudah diurutkan berdasarkan skor).
+- `combined_excerpt` — combined excerpts from all successful URLs;
+- `n_ok` / `n_failed` — number of successful / failed URLs;
+- `results` — per-URL list (already sorted by score).
 
-Kalau semua URL gagal → `ok: False` + error gabungan. Satu URL saja
-tetap mengembalikan bentuk lama (ditambah field `score` dan `cached`).
+If all URLs fail → `ok: False` + combined error. A single URL still
+returns the old shape (plus `score` and `cached` fields).
 
 ### 4.4 Caching
 
-Hasil fetch yang berhasil (HTTP 200) di-cache **in-memory selama
-10 menit** (`CACHE_TTL_SECONDS = 600`). Request ulang dalam TTL
-tidak melakukan fetch HTTP lagi dan mengembalikan `"cached": true`.
-Entri kedaluwarsa di-fetch ulang. Hanya respons HTTP 200 yang
-di-cache. Helper `clear_docs_cache()` mengosongkan cache (dipakai
-test).
+Successful fetches (HTTP 200) are cached **in-memory for
+10 minutes** (`CACHE_TTL_SECONDS = 600`). Repeat requests within the TTL
+don't do another HTTP fetch and return `"cached": true`.
+Expired entries are re-fetched. Only HTTP 200 responses are
+cached. The `clear_docs_cache()` helper empties the cache (used by
+tests).
 
-### 4.5 Contoh pemakaian
+### 4.5 Usage example
 
 ```python
 from tools.ambil_docs import ambil_docs
@@ -371,7 +369,7 @@ ambil_docs(urls=[
 # {"ok": True, "results": [...], "combined_excerpt": "...",
 #  "n_ok": 2, "n_failed": 0, ...}
 
-ambil_docs(url="https://example.com/")  # host tidak diizinkan
+ambil_docs(url="https://example.com/")  # host not allowed
 # {"ok": False, "error": "URL host 'example.com' not allowed ..."}
 ```
 
@@ -381,34 +379,32 @@ ambil_docs(url="https://example.com/")  # host tidak diizinkan
 
 **File:** [`tools/test_inference.py`](tools/test_inference.py)
 
-**Tujuan:** mengirim prompt ke endpoint inference yang
-OpenAI-compatible dan melaporkan jawaban, latensi, token, dan estimasi
-biaya. Punya **tiga mode dalam satu tool** (tetap 7 tools total, bukan
-tool baru).
+**Purpose:** send a prompt to an OpenAI-compatible inference endpoint
+and report the answer, latency, tokens, and cost estimate. Has **three modes in one tool** (still 7 tools total, not a new tool).
 
 ### 5.1 Mode 1 — single endpoint (default)
 
-`test_inference(prompt=...)` memanggil backend default (env
-`LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY`) dan mengembalikan:
+`test_inference(prompt=...)` calls the default backend (env
+`LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY`) and returns:
 
-| Field | Isi |
+| Field | Content |
 |---|---|
-| `ok` | `True` bila panggilan berhasil |
-| `answer` | Jawaban model |
-| `latency_ms` | Latensi (ms) |
-| `model` | Model yang dipakai |
-| `prompt_tokens`, `completion_tokens`, `total_tokens` | Pemakaian token |
-| `estimated_cost_usd` | Estimasi biaya USD, atau `"unknown"` bila harga model tidak diketahui |
+| `ok` | `True` if the call succeeded |
+| `answer` | Model answer |
+| `latency_ms` | Latency (ms) |
+| `model` | Model used |
+| `prompt_tokens`, `completion_tokens`, `total_tokens` | Token usage |
+| `estimated_cost_usd` | USD cost estimate, or `"unknown"` if the model price is unknown |
 
-Parameter tambahan: `model` (override model, hanya mode single),
-`max_tokens` (default 4096 — DeepSeek "reasoning dulu", jadi
-disarankan besar), `temperature` (default 0,2).
+Extra parameters: `model` (model override, single mode only),
+`max_tokens` (default 4096 — DeepSeek "reasons first", so a
+large value is recommended), `temperature` (default 0.2).
 
-### 5.2 Mode 2 — compare (banding multi-endpoint paralel)
+### 5.2 Mode 2 — compare (parallel multi-endpoint comparison)
 
-`test_inference(prompt=..., endpoints=[...])` mengirim prompt yang
-**sama** ke semua endpoint **sekaligus secara paralel** (httpx
-`AsyncClient`) dan mengembalikan perbandingan terstruktur:
+`test_inference(prompt=..., endpoints=[...])` sends the **same**
+prompt to all endpoints **at once in parallel** (httpx
+`AsyncClient`) and returns a structured comparison:
 
 ```python
 {
@@ -423,70 +419,70 @@ disarankan besar), `temperature` (default 0,2).
     {"name": "targon-deepseek", "ok": False,
      "error": "...", "latency_ms": 30000},
   ],
-  "fastest": "chutes-qwen",     # latensi terendah
-  "cheapest": "chutes-qwen",    # biaya terendah yang diketahui
+  "fastest": "chutes-qwen",     # lowest latency
+  "cheapest": "chutes-qwen",    # lowest known cost
   "summary": "1/2 endpoints ok. Fastest: chutes-qwen. Cheapest: chutes-qwen."
 }
 ```
 
-Aturan mode compare:
+Compare mode rules:
 
-- **Satu endpoint gagal tidak menggagalkan yang lain** — entrinya
-  `ok: False` dengan error sendiri.
-- Jawaban di-cap **1000 karakter** (`ANSWER_CAP_CHARS`) supaya
-  perbandingan tetap ringkas (agent core juga men-cap output tool
-  di 4000 karakter).
-- `fastest` = latensi terendah di antara hasil yang `ok`;
-  `cheapest` = biaya numerik terendah di antara hasil yang `ok`
-  (entri dengan biaya `"unknown"` diabaikan untuk `cheapest`).
-- Kalau semua endpoint gagal → `ok: False` + `error: "all endpoints failed"`.
+- **One failing endpoint does not fail the others** — its entry is
+  `ok: False` with its own error.
+- Answers are capped at **1000 characters** (`ANSWER_CAP_CHARS`) so the
+  comparison stays compact (the agent core also caps tool output
+  at 4000 characters).
+- `fastest` = lowest latency among `ok` results;
+  `cheapest` = lowest numeric cost among `ok` results
+  (entries with cost `"unknown"` are ignored for `cheapest`).
+- If all endpoints fail → `ok: False` + `error: "all endpoints failed"`.
 
-**Format tiap endpoint** — objek `{"name"?, "base_url"?, "model"?,
-"api_key"?}` atau string polos (dianggap model id). Field yang kosong
-diambil dari env `LLM_*`. Nama tampilan diturunkan dari `name`, atau
-`model@host`, atau `endpoint-N`.
+**Per-endpoint format** — an object `{"name"?, "base_url"?, "model"?,
+"api_key"?}` or a plain string (treated as a model id). Empty fields
+are taken from env `LLM_*`. The display name is derived from `name`, or
+`model@host`, or `endpoint-N`.
 
-**Daftar endpoint juga bisa lewat env var** `INFERENCE_ENDPOINTS`
-(JSON list) — jadi ganti ke Chutes/Targon nanti tidak perlu ubah kode.
-Prioritas: parameter `endpoints` → env `INFERENCE_ENDPOINTS` → mode
-single (kalau keduanya kosong).
+**The endpoint list can also come from the env var** `INFERENCE_ENDPOINTS`
+(JSON list) — so switching to Chutes/Targon later needs no code change.
+Priority: `endpoints` parameter → env `INFERENCE_ENDPOINTS` → single
+mode (if both are empty).
 
-### 5.3 Mode 3 — smart (smart routing: pilih subnet dari data chain LIVE)
+### 5.3 Mode 3 — smart (smart routing: pick a subnet from LIVE chain data)
 
 `test_inference(prompt=..., mode="smart", candidates=[28, 64, 4, 1],
-kriteria="seimbang")` membiarkan bitel memilih sendiri subnet inference
-terbaik — bukan dari tebakan, tapi dari **data chain LIVE** per kandidat
-(`cek_subnet`, dipanggil paralel):
+kriteria="seimbang")` lets bitel pick the best inference subnet
+itself — not from a guess, but from **LIVE chain data** per candidate
+(`cek_subnet`, called in parallel):
 
-1. **Ambil data live** tiap kandidat: harga alpha (TAO), total stake
-   (TAO), jumlah neuron, blok — lewat `cek_subnet` yang sudah ada
-   (SDK dulu, fallback taostats). Tidak ada duplikasi logika chain.
-2. **Skor tiap subnet (0–100, rumus transparan)** — tiga sinyal yang
-   dinormalisasi min-max antar kandidat (nilai hilang = netral 0,5):
-   - **biaya (cost):** harga endpoint USD/1M token (input+output) bila
-     diketahui; kalau tidak, harga alpha (TAO) sebagai proxy; kalau
-     keduanya tidak ada = netral. Makin murah makin tinggi skor.
-   - **kepercayaan (trust):** `log10(total stake TAO + 1)` — skala log
-     supaya stake yang beda orde tidak mendominasi; makin besar stake
-     makin tinggi skor.
-   - **kapasitas (capacity):** jumlah neuron; makin banyak makin tinggi.
-   - Bobot per kriteria: `seimbang` (default) = biaya 40%, trust 35%,
-     kapasitas 25%; `termurah` = 70/20/10; `terpercaya` = 10/70/20.
-   - Kandidat tunggal selalu skor 50,0 (semua sinyal netral).
-3. **Pilih skor tertinggi yang BISA dipanggil.** Registry endpoint
-   (`SUBNET_ENDPOINTS` di `tools/test_inference.py`) mencatat status
-   tiap subnet: SayGM (SN28) butuh `SAYGM_API_KEY`; Chutes (SN64)
-   butuh `CHUTES_API_KEY` berbayar; Targon (SN4) **mati** (410 Gone);
-   Apex (SN1) **tidak punya API inference**. Key diambil dari env
-   khusus subnet; kalau kosong, fallback ke `LLM_API_KEY` HANYA bila
-   `LLM_BASE_URL` sudah di-swap ke base_url subnet itu (kasus deployment
-   submit). Kandidat skor lebih tinggi yang tidak bisa dipanggil
-   dicatat di `skipped` beserta alasannya — transparan, bukan diam-diam.
-4. **Route prompt ke endpoint subnet terpilih** dan kembalikan jawaban
-   + info routing (`selected`, `ranking` lengkap dengan skor per sinyal
+1. **Fetch live data** for each candidate: alpha price (TAO), total stake
+   (TAO), neuron count, block — via the existing `cek_subnet`
+   (SDK first, taostats fallback). No duplicated chain logic.
+2. **Score each subnet (0–100, transparent formula)** — three signals
+   min-max normalized across candidates (missing value = neutral 0.5):
+   - **cost:** endpoint price USD/1M tokens (input+output) if
+     known; otherwise the alpha price (TAO) as a proxy; if
+     neither exists = neutral. Cheaper scores higher.
+   - **trust:** `log10(total stake TAO + 1)` — log scale
+     so stakes that differ by orders of magnitude don't dominate; bigger stake
+     scores higher.
+   - **capacity:** neuron count; more scores higher.
+   - Weights per criterion: `seimbang` (default) = cost 40%, trust 35%,
+     capacity 25%; `termurah` = 70/20/10; `terpercaya` = 10/70/20.
+   - A single candidate always scores 50.0 (all signals neutral).
+3. **Pick the highest-scoring subnet that CAN be called.** The endpoint
+   registry (`SUBNET_ENDPOINTS` in `tools/test_inference.py`) records the
+   status of each subnet: SayGM (SN28) needs `SAYGM_API_KEY`; Chutes (SN64)
+   needs a paid `CHUTES_API_KEY`; Targon (SN4) is **dead** (410 Gone);
+   Apex (SN1) has **no inference API**. Keys come from subnet-specific env
+   vars; if empty, fallback to `LLM_API_KEY` ONLY if
+   `LLM_BASE_URL` has already been swapped to that subnet's base_url (the
+   submission-deployment case). Higher-scoring candidates that cannot be called
+   are recorded in `skipped` with their reasons — transparent, not silent.
+4. **Route the prompt to the chosen subnet endpoint** and return the answer
+   + routing info (`selected`, full `ranking` with per-signal scores
    + `cost_source`, `skipped`, `summary`).
 
-Contoh hasil (mock):
+Example result (mock):
 
 ```python
 {
@@ -494,11 +490,11 @@ Contoh hasil (mock):
   "ranking": [
     {"netuid": 1, "name": "Apex", "score": 94.7,
      "cost_source": "tao", "callable": False,
-     "callable_reason": "Apex (SN1) tidak menyediakan API inference LLM"},
+     "callable_reason": "Apex (SN1) does not provide an LLM inference API"},
     {"netuid": 64, "name": "Chutes", "score": 91.2,
      "cost_score": 0.779, "trust_score": 1.0, "capacity_score": 1.0,
      "cost_source": "usd", "callable": False,
-     "callable_reason": "Chutes tanpa free tier — butuh CHUTES_API_KEY berbayar"},
+     "callable_reason": "Chutes has no free tier — needs a paid CHUTES_API_KEY"},
     {"netuid": 28, "name": "SayGM", "score": 33.7, ...,
      "callable": True, ...},
   ],
@@ -507,62 +503,61 @@ Contoh hasil (mock):
               {"netuid": 64, "name": "Chutes", "score": 91.2, ...}],
   "answer": "...", "latency_ms": 463, "model": "deepseek-v4.1-flash",
   "estimated_cost_usd": 0.000002,
-  "summary": "Routed ke SayGM (netuid 28, skor 33.7, kriteria seimbang). 3 kandidat skor lebih tinggi dilewati (tidak bisa dipanggil)."
+  "summary": "Routed to SayGM (netuid 28, score 33.7, criterion seimbang). 3 higher-scoring candidates skipped (not callable)."
 }
 ```
 
-**Aturan jujur mode smart:**
+**Honest rules of smart mode:**
 
-- **Tidak pernah fallback diam-diam ke backend dev.** Kalau tidak ada
-  kandidat yang bisa dipanggil → `ok: False` + ranking + error yang
-  menyebut cara mengaktifkan endpoint (`SAYGM_API_KEY` / `CHUTES_API_KEY`).
-- **api_key tidak pernah muncul di hasil tool** (tidak di `ranking`,
-  `selected`, maupun `error`) — key hanya dipakai di dalam panggilan
-  HTTP dan tidak dikembalikan.
-- **Kandidat default** `[28, 64, 4, 1]` (SayGM, Chutes, Targon, Apex).
-  Nama subnet juga bisa dipakai (`["saygm", "chutes"]` — `KNOWN_SUBNETS`
-  di `tools/cek_subnet.py` sudah mencakup `saygm`/`sn28`).
-- **Lambat:** tiap kandidat butuh satu fetch chain (SDK metagraph bisa
-  puluhan detik); 4 kandidat diambil paralel tapi totalnya tetap bisa
-  ~30 detik. Itu harga routing berbasis data live — dicatat di hasil
-  lewat `latency_ms` (hanya latensi inference, bukan fetch chain).
+- **Never silently fall back to the dev backend.** If no candidate
+  can be called → `ok: False` + ranking + an error naming how to
+  enable an endpoint (`SAYGM_API_KEY` / `CHUTES_API_KEY`).
+- **api_key never appears in tool results** (not in `ranking`,
+  `selected`, or `error`) — the key is only used inside the HTTP
+  call and never returned.
+- **Default candidates** `[28, 64, 4, 1]` (SayGM, Chutes, Targon, Apex).
+  Subnet names work too (`["saygm", "chutes"]` — `KNOWN_SUBNETS`
+  in `tools/cek_subnet.py` already covers `saygm`/`sn28`).
+- **Slow:** each candidate needs one chain fetch (SDK metagraph can take
+  tens of seconds); 4 candidates are fetched in parallel but the total can still be
+  ~30 seconds. That's the price of live-data routing — recorded in the result
+  via `latency_ms` (inference latency only, not chain fetch).
 
-### 5.4 Retry & ketahanan
+### 5.4 Retry & resilience
 
-Panggilan paralel memakai `llm_chat_async` (
-[`tools/_common.py`](tools/_common.py)): error transient (429, 500,
-502, 503, 504, timeout, connection error) di-retry sampai 3x dengan
-backoff 2 dtk × percobaan + jitter. Kalau tetap gagal, hasilnya
-`{"ok": False}` — **tidak raise**, supaya satu endpoint yang mati
-tidak menggagalkan perbandingan.
+Parallel calls use `llm_chat_async` (
+[`tools/_common.py`](tools/_common.py)): transient errors (429, 500,
+502, 503, 504, timeout, connection error) are retried up to 3x with
+backoff 2s × attempt + jitter. If they still fail, the result is
+`{"ok": False}` — **no raise**, so one dead endpoint doesn't
+fail the comparison.
 
-### 5.5 Tabel harga
+### 5.5 Price table
 
-Harga ada di [`tools/_common.py`](tools/_common.py)
-(`KNOWN_PRICES` + `PRICE_PATTERNS`). Aturan jujur: model yang harganya
-tidak diketahui dilaporkan `"unknown"` — **tidak pernah mengarang
-harga**. Harga adalah **harga riset Des 2026 dan bisa berubah; cek
-ulang sebelum submit.**
+Prices live in [`tools/_common.py`](tools/_common.py)
+(`KNOWN_PRICES` + `PRICE_PATTERNS`). Honest rule: models with unknown
+prices are reported as `"unknown"` — **never invent a price**. Prices are
+**Dec 2026 research prices and can change; re-check before submitting.**
 
-| Model | Input / 1M token | Output / 1M token | Keterangan |
+| Model | Input / 1M tokens | Output / 1M tokens | Notes |
 |---|---|---|---|
-| `nvidia-deepseek-v4-1-flash-nvfp4` | $0 | $0 | DeepSeek packet.ai — gratis (tier gratis s/d 15 Des 2026) |
-| Qwen3 32B (Chutes) | $0,10 | $0,42 | Pola substring `qwen3-32b` |
-| DeepSeek V3.2 (Chutes) | $1,00 | $1,00 | Pola substring `deepseek-v3.2` / `deepseek-v3` |
-| Gemma 4 31B (Chutes) | ~$0,12 | ~$0,37 | Pola substring `gemma-4-31b` — **hanya referensi perbandingan di tabel harga; JANGAN dipakai sebagai model** (perintah user) |
+| `nvidia-deepseek-v4-1-flash-nvfp4` | $0 | $0 | DeepSeek packet.ai — free (free tier until 15 Dec 2026) |
+| Qwen3 32B (Chutes) | $0.10 | $0.42 | Substring pattern `qwen3-32b` |
+| DeepSeek V3.2 (Chutes) | $1.00 | $1.00 | Substring patterns `deepseek-v3.2` / `deepseek-v3` |
+| Gemma 4 31B (Chutes) | ~$0.12 | ~$0.37 | Substring pattern `gemma-4-31b` — **price-comparison reference in the table only; DO NOT use as a model** (user order) |
 
-### 5.6 Contoh pemakaian
+### 5.6 Usage examples
 
 ```python
 from tools.test_inference import test_inference
 
-# Mode single
+# Single mode
 test_inference(prompt="What is 2+2? Answer with just the number.",
                max_tokens=512)
 # {"ok": True, "answer": "4", "latency_ms": 1890, "model": "...",
 #  "total_tokens": 23, "estimated_cost_usd": 0.0}
 
-# Mode compare
+# Compare mode
 test_inference(prompt="Jelaskan apa itu subnet Bittensor dalam 1 kalimat.",
                endpoints=[
                    {"name": "chutes-qwen",
@@ -575,8 +570,8 @@ test_inference(prompt="Jelaskan apa itu subnet Bittensor dalam 1 kalimat.",
 # {"ok": True, "mode": "compare", "results": [...],
 #  "fastest": "...", "cheapest": "...", "summary": "..."}
 
-# Mode smart — router memilih subnet dari data chain LIVE
-# (butuh SAYGM_API_KEY di env, atau LLM_* yang sudah di-swap ke SayGM)
+# Smart mode — the router picks a subnet from LIVE chain data
+# (needs SAYGM_API_KEY in env, or LLM_* already swapped to SayGM)
 test_inference(prompt="Jelaskan apa itu subnet Bittensor dalam 1 kalimat.",
                mode="smart", candidates=[28, 64, 4, 1],
                kriteria="seimbang", max_tokens=512)
@@ -587,31 +582,31 @@ test_inference(prompt="Jelaskan apa itu subnet Bittensor dalam 1 kalimat.",
 #  "answer": "...", "estimated_cost_usd": 0.000002, ...}
 ```
 
-### 5.7 Batasan jujur
+### 5.7 Honest limitations
 
-Perbandingan Chutes-vs-Targon yang sesungguhnya butuh akses inference
-(signup + key) — sampai akses itu ada, jalur compare dibuktikan dengan
-server mock lokal + endpoint dev DeepSeek (lihat
-[`tests/test_compare.py`](tests/test_compare.py)). **Jangan klaim sudah
-membandingkan Chutes vs Targon sebelum aksesnya dites.**
+A real Chutes-vs-Targon comparison needs inference access
+(signup + key) — until that access exists, the compare path is proven with
+a local mock server + the dev DeepSeek endpoint (see
+[`tests/test_compare.py`](tests/test_compare.py)). **Don't claim Chutes vs Targon has been
+compared before that access is tested.**
 
-Mode smart punya batasan yang sama, plus dua catatan:
+Smart mode has the same limitation, plus two notes:
 
-- **Hari ini hanya SayGM (SN28) yang bisa dipanggil gratis.** Chutes
-  butuh key berbayar, Targon mati, Apex tidak punya API — jadi router
-  praktis hampir selalu mendarat di SayGM dan mengatakannya di
-  `summary`/`skipped`. Itu bukan bug router; itu cerminan akses yang
-  ada. Endpoint ke-2 yang gratis masih dicari (lihat §13).
-- **Sumber biaya bisa tercampur dalam satu ranking.** Sinyal biaya
-  memakai harga endpoint USD bila diketahui, kalau tidak harga alpha
-  (TAO) sebagai proxy — keduanya dinormalisasi bersama. Artinya
-  perbandingan biaya antar baris yang `cost_source`-nya beda (`usd` vs
-  `tao`) tidak sepadan (contoh: Apex dengan harga alpha 0,10 TAO bisa
-  skor biaya 1,0 di atas endpoint USD). Kolom `cost_source` di tiap
-  baris ranking menunjukkan sumber yang dipakai — baca itu sebelum
-  menafsirkan skor. Keputusan routing sendiri tetap aman: semua
-  endpoint yang BISA dipanggil (SayGM, Chutes) memakai harga USD,
-  jadi pemilihan di antara yang callable tidak kena distorsi ini.
+- **Today only SayGM (SN28) can be called for free.** Chutes
+  needs a paid key, Targon is dead, Apex has no API — so the router
+  practically almost always lands on SayGM and says so in
+  `summary`/`skipped`. That's not a router bug; it's a reflection of the access
+  available. A second free endpoint is still being sought (see §13).
+- **Cost sources can mix in one ranking.** The cost signal uses the
+  endpoint USD price when known, otherwise the alpha price
+  (TAO) as a proxy — both normalized together. That means
+  cost comparisons across rows with different `cost_source` (`usd` vs
+  `tao`) are not apples-to-apples (example: Apex with an alpha price of 0.10 TAO can
+  score 1.0 on cost above a USD endpoint). The `cost_source` column in each
+  ranking row shows which source was used — read it before
+  interpreting a score. Routing decisions themselves stay safe: all
+  endpoints that CAN be called (SayGM, Chutes) use USD prices,
+  so picking among the callable ones is not affected by this distortion.
 
 ---
 
@@ -619,70 +614,69 @@ Mode smart punya batasan yang sama, plus dua catatan:
 
 **File:** [`tools/verifikasi_output.py`](tools/verifikasi_output.py)
 
-**Tujuan (tool keamanan — pembeda proyek ini):** memverifikasi output
-model terhadap kriteria yang **bisa dicek**, dengan bound statistik
-yang jujur — bukan sekadar "kelihatan benar". Kebanyakan proyek AI
-tidak punya ini.
+**Purpose (security tool — this project's differentiator):** verify model
+outputs against **checkable** criteria, with an honest statistical
+bound — not just "looks right". Most AI projects don't have this.
 
-### 6.1 Ide (pola verifikasi kuantum)
+### 6.1 Idea (quantum verification pattern)
 
-Dipinjam dari pendekatan verifikasi Google Quantum AI: daripada
-mempercayai satu output model, **sample endpoint n kali**, hitung
-berapa sample yang **melanggar** kriteria, lalu batasi (bound) **true
-error rate** dengan **Clopper-Pearson upper confidence bound**.
+Borrowed from the Google Quantum AI verification approach: instead of
+trusting a single model output, **sample the endpoint n times**, count
+how many samples **violate** the criterion, then bound the **true
+error rate** with a **Clopper-Pearson upper confidence bound**.
 
-Matematika: dengan n sample dan k error teramati, Clopper-Pearson
-upper bound pada confidence 1 − δ adalah p terkecil sehingga
-P(X ≤ k | n, p) = δ — yaitu kuantil (1 − δ) dari Beta(k+1, n−k).
-Diimplementasikan dari nol dengan `math` saja (fungsi beta incomplete
-teregularisasi, ekspansi continued-fraction Numerical Recipes
-`betacf`) — **tanpa scipy**.
+Math: with n samples and k observed errors, the Clopper-Pearson
+upper bound at confidence 1 − δ is the smallest p such that
+P(X ≤ k | n, p) = δ — i.e. the (1 − δ) quantile of Beta(k+1, n−k).
+Implemented from scratch with `math` only (regularized incomplete
+beta function, Numerical Recipes `betacf` continued-fraction
+expansion) — **no scipy**.
 
-### 6.2 Parameter
+### 6.2 Parameters
 
-| Parameter | Tipe | Wajib | Keterangan |
+| Parameter | Type | Required | Description |
 |---|---|---|---|
-| `check` | object | **Ya** | Kriteria (lihat 6.3). |
-| `prompt` | string | Ya, kecuali `candidate_output` diisi | Prompt yang di-sample dari endpoint. |
-| `candidate_output` | string | Tidak | Satu output yang dicek langsung (tanpa sampling; n = 1). |
-| `n_samples` | integer | Tidak (default 5, maks 50) | Jumlah sample dari endpoint (diabaikan bila `candidate_output` diisi). |
-| `threshold` | number | Tidak (default 1/16 = 0,0625) | Batas maks effective (upper-bound) error rate yang diizinkan. |
-| `log2_delta` | number | Tidak (default −10) | log2 dari δ untuk bound Clopper-Pearson (default −10 → δ = 2⁻¹⁰ ≈ 0,001, confidence 99,9%). |
-| `model` | string | Tidak | Override model untuk sampling. |
-| `max_tokens` | integer | Tidak (default 1024) | Maks token output per sample. |
+| `check` | object | **Yes** | Criterion (see 6.3). |
+| `prompt` | string | Yes, unless `candidate_output` is set | Prompt sampled from the endpoint. |
+| `candidate_output` | string | No | One output checked directly (no sampling; n = 1). |
+| `n_samples` | integer | No (default 5, max 50) | Number of samples from the endpoint (ignored if `candidate_output` is set). |
+| `threshold` | number | No (default 1/16 = 0.0625) | Max allowed effective (upper-bound) error rate. |
+| `log2_delta` | number | No (default −10) | log2 of δ for the Clopper-Pearson bound (default −10 → δ = 2⁻¹⁰ ≈ 0.001, 99.9% confidence). |
+| `model` | string | No | Model override for sampling. |
+| `max_tokens` | integer | No (default 1024) | Max output tokens per sample. |
 
-**Catatan soal `log2_delta`:** −128 (default kuantum) **salah** di sini:
-dengan n=5, k=0, bound-nya ≈ 1 − 2^(−128/5) ≈ 1,0 — semua check gagal
-betapa pun bagusnya output. Dengan −10, n=5, k=0 memberi bound ~0,75 —
-tetap jujur (sample kecil tidak bisa membuktikan error rate rendah)
-tapi bisa dipakai; bound mengencang cepat saat n bertambah (n=50, k=0
-→ ~0,13).
+**Note on `log2_delta`:** −128 (the quantum default) is **wrong** here:
+with n=5, k=0, the bound is ≈ 1 − 2^(−128/5) ≈ 1.0 — every check fails
+no matter how good the output is. With −10, n=5, k=0 gives a bound of ~0.75 —
+still honest (a small sample can't prove a low error rate)
+but usable; the bound tightens fast as n grows (n=50, k=0
+→ ~0.13).
 
-### 6.3 Kriteria (`check.type`)
+### 6.3 Criteria (`check.type`)
 
-| Tipe | Bentuk | Arti |
+| Type | Shape | Meaning |
 |---|---|---|
-| `contains` | `{"type": "contains", "keyword": "..."}` | Output harus mengandung keyword (case-insensitive). |
-| `json_schema` | `{"type": "json_schema", "schema": {...}}` | Output harus JSON valid yang cocok dengan subset skema: `{"type": "object", "required": [...], "properties": {nama: {"type": "string" \| "number" \| "integer" \| "boolean" \| "array" \| "object"}}}`. |
-| `equals` | `{"type": "equals", "expected": "..."}` | `output.strip()` harus sama persis dengan `expected`. |
+| `contains` | `{"type": "contains", "keyword": "..."}` | Output must contain the keyword (case-insensitive). |
+| `json_schema` | `{"type": "json_schema", "schema": {...}}` | Output must be valid JSON matching a schema subset: `{"type": "object", "required": [...], "properties": {name: {"type": "string" \| "number" \| "integer" \| "boolean" \| "array" \| "object"}}}`. |
+| `equals` | `{"type": "equals", "expected": "..."}` | `output.strip()` must equal `expected` exactly. |
 
-### 6.4 Tamper check (uji kriteria itu sendiri)
+### 6.4 Tamper check (testing the criterion itself)
 
-Kriteria yang sama dijalankan terhadap output yang **sengaja
-dirusak** (keyword dihapus / field JSON di-drop / teks diubah) — dan
-**harus GAGAL**. Kalau versi yang dirusak malah lolos, kriterianya
-sendiri rusak dan `tamper_test.passed` = `False`. Ini mencegah
-kriteria yang terlalu lemah (mis. keyword yang selalu ada) memberi
-rasa aman palsu.
+The same criterion is run against **deliberately corrupted**
+output (keyword removed / JSON field dropped / text altered) — and
+**must FAIL**. If the corrupted version passes, the criterion itself
+is broken and `tamper_test.passed` = `False`. This prevents
+overly weak criteria (e.g. a keyword that's always present) from giving
+a false sense of safety.
 
-### 6.5 Output & kapan `pass` = True
+### 6.5 Output & when `pass` = True
 
 ```python
 {
   "ok": True,
   "n_samples": 5, "errors": 0,
   "value_errors": [],
-  "empirical_error_rate": 0.0,          # k / n (yang teramati)
+  "empirical_error_rate": 0.0,          # k / n (observed)
   "effective_error_rate": 0.75,         # Clopper-Pearson upper bound
   "threshold": 0.0625, "log2_delta": -10, "delta": 0.0009765625,
   "pass": False,                        # upper bound <= threshold?
@@ -692,19 +686,19 @@ rasa aman palsu.
 }
 ```
 
-**`pass` = True hanya bila `effective_error_rate <= threshold`.**
-Dengan n kecil, bound tetap tinggi walau 0 error teramati — itu jujur,
-bukan bug (sample kecil tidak bisa membuktikan error rate rendah).
-Untuk lolos threshold 1/16, perlu n yang cukup besar dengan 0 error
-(mis. n=50, k=0 → bound ~0,13 — masih di atas 1/16; n yang lebih
-besar lagi diperlukan).
+**`pass` = True only when `effective_error_rate <= threshold`.**
+With small n, the bound stays high even with 0 observed errors — that's honest,
+not a bug (a small sample can't prove a low error rate).
+To pass the 1/16 threshold, a large enough n with 0 errors is needed
+(e.g. n=50, k=0 → bound ~0.13 — still above 1/16; an even larger n
+is required).
 
-### 6.6 Contoh pemakaian
+### 6.6 Usage example
 
 ```python
 from tools.verifikasi_output import verifikasi_output
 
-# Cek satu output langsung (tanpa sampling, n=1)
+# Check one output directly (no sampling, n=1)
 verifikasi_output(
     candidate_output='{"answer": 4, "unit": "count"}',
     check={"type": "json_schema", "schema": {
@@ -713,9 +707,9 @@ verifikasi_output(
     threshold=1/16)
 # {"ok": True, "n_samples": 1, "errors": 0, ...,
 #  "effective_error_rate": 0.999, "pass": False, ...}
-# (n=1 tidak bisa membuktikan apa-apa — bound ~1.0, jujur.)
+# (n=1 can't prove anything — bound ~1.0, honest.)
 
-# Sampling endpoint 3x, kriteria exact match
+# Sample the endpoint 3x, exact-match criterion
 verifikasi_output(
     prompt="Reply with exactly the word YES and nothing else.",
     check={"type": "equals", "expected": "YES"},
@@ -727,115 +721,115 @@ verifikasi_output(
 ## 7. Tool 5 — cek_atestasi
 
 **File:** [`tools/cek_atestasi.py`](tools/cek_atestasi.py) +
-[`tools/_tdx.py`](tools/_tdx.py) + root CA di
+[`tools/_tdx.py`](tools/_tdx.py) + root CA in
 [`tools/_tdx_roots/intel_sgx_root_ca.pem`](tools/_tdx_roots/intel_sgx_root_ca.pem)
 
-**Tujuan:** memverifikasi klaim atestasi TEE sebuah endpoint inference
-**secara kriptografis dan beneran** — bukan sekadar "endpoint bilang
-pakai TEE". Tool ini memverifikasi quote Intel TDX (DCAP, ECDSA P-256)
-apa adanya.
+**Purpose:** verify an inference endpoint's TEE attestation claim
+**cryptographically and for real** — not just "the endpoint says
+it uses a TEE". This tool verifies Intel TDX quotes (DCAP, ECDSA P-256)
+as they are.
 
-### 7.1 Aturan kejujuran (keras)
+### 7.1 Honesty rules (strict)
 
-**`verified` = True HANYA bila seluruh rantai check lolos, termasuk
-status TCB + revocation (butuh collateral dari Intel PCS).** Kalau
-collateral tidak bisa diambil, atau tidak ada quote sama sekali, tool
-melaporkan persis apa yang dicek dan `verified` tetap `False`. Tool
-ini **tidak pernah** mengklaim verifikasi tanpa bukti.
+**`verified` = True ONLY when the entire check chain passes, including
+TCB status + revocation (needs collateral from Intel PCS).** If
+collateral can't be fetched, or there is no quote at all, the tool
+reports exactly what was checked and `verified` stays `False`. This
+tool **never** claims verification without evidence.
 
-### 7.2 Apa yang diverifikasi (rantai check)
+### 7.2 What is verified (check chain)
 
-Implementasi di `verify_quote()` ([`tools/_tdx.py`](tools/_tdx.py)):
+Implemented in `verify_quote()` ([`tools/_tdx.py`](tools/_tdx.py)):
 
-| Check | Arti |
+| Check | Meaning |
 |---|---|
-| `format` | Struktur quote valid: quote v4/v5, attestation-key type 2 (ECDSA-256), TEE type 0x81 (TDX). |
-| `pck_chain` | Rantai sertifikat PCK mengarah ke Intel SGX Root CA yang di-pin (PEM dibundel di `tools/_tdx_roots/`). |
-| `qe_signature` | Laporan QE ditandatangani oleh kunci PCK. |
-| `qe_binding` | REPORTDATA laporan QE meng-commit ke attestation key (SHA-256 dari attestation key + QE auth data; 32 byte kedua harus nol). |
-| `signature` | Header quote + laporan TD ditandatangani oleh attestation key (ECDSA P-256). |
-| `debug_off` | Bit `TD_ATTRIBUTES.DEBUG` **mati** (quote debug ditolak). |
-| `collateral_signatures` | TCB info + QE identity ditandatangani oleh kunci signing TCB Intel (dokumen JSON bertanda tangan dari Intel PCS). |
-| `collateral_fresh` | Collateral masih segar (`nextUpdate` TCB info + QE identity belum lewat). |
-| `not_revoked` | Sertifikat PCK tidak ada di PCK CRL (CRL ditandatangani oleh CA penerbitnya). |
-| `pck_extension` | Ekstensi SGX PCK ter-parse (FMSPC, TCB). |
-| `fmspc` | FMSPC + PCE id di TCB info cocok dengan PCK. |
-| `qe_identity` | Identitas QE (MRSIGNER, ISVPRODID, MISCSELECT, ATTRIBUTES) cocok dengan QE identity Intel, dan status TCB QE bisa diterima. |
-| `tcb_status` | Status TCB platform + modul TDX bisa diterima (dengan advisories bila ada). |
-| `collateral` | Collateral tersedia (kalau tidak ada, TCB + revocation tidak bisa dicek dan `verified` tetap False). |
-| `report_data` | (Bila `expected_report_data` diisi) REPORTDATA quote sama dengan nilai yang diharapkan. |
-| `measurements` | (Bila `expected_mrtd` / `expected_rtmr0..3` diisi) MRTD / RTMR0–3 cocok dengan salah satu set pengukuran yang diharapkan. |
+| `format` | Valid quote structure: quote v4/v5, attestation-key type 2 (ECDSA-256), TEE type 0x81 (TDX). |
+| `pck_chain` | PCK certificate chain leads to the pinned Intel SGX Root CA (PEM bundled in `tools/_tdx_roots/`). |
+| `qe_signature` | QE report signed by the PCK key. |
+| `qe_binding` | QE report REPORTDATA commits to the attestation key (SHA-256 of attestation key + QE auth data; second 32 bytes must be zero). |
+| `signature` | Quote header + TD report signed by the attestation key (ECDSA P-256). |
+| `debug_off` | The `TD_ATTRIBUTES.DEBUG` bit is **off** (debug quotes are rejected). |
+| `collateral_signatures` | TCB info + QE identity signed by Intel's TCB signing key (signed JSON documents from Intel PCS). |
+| `collateral_fresh` | Collateral still fresh (`nextUpdate` of TCB info + QE identity not yet passed). |
+| `not_revoked` | PCK certificate not in the PCK CRL (CRL signed by its issuing CA). |
+| `pck_extension` | SGX PCK extensions parse (FMSPC, TCB). |
+| `fmspc` | FMSPC + PCE id in TCB info match the PCK. |
+| `qe_identity` | QE identity (MRSIGNER, ISVPRODID, MISCSELECT, ATTRIBUTES) matches Intel's QE identity, and the QE TCB status is acceptable. |
+| `tcb_status` | Platform + TDX module TCB status is acceptable (with advisories if any). |
+| `collateral` | Collateral available (if not, TCB + revocation can't be checked and `verified` stays False). |
+| `report_data` | (If `expected_report_data` is set) quote REPORTDATA equals the expected value. |
+| `measurements` | (If `expected_mrtd` / `expected_rtmr0..3` are set) MRTD / RTMR0–3 match one of the expected measurement sets. |
 
-Collateral diambil **live dari Intel PCS**
+Collateral is fetched **live from Intel PCS**
 (`https://api.trustedservices.intel.com/sgx/certification/v4`):
-TCB info, QE identity, dan PCK CRL — berdasarkan FMSPC platform
-quote. Signature dokumen PCS diverifikasi terhadap root yang di-pin.
+TCB info, QE identity, and PCK CRL — based on the quote platform's
+FMSPC. PCS document signatures are verified against the pinned root.
 
-### 7.3 Parameter
+### 7.3 Parameters
 
-| Parameter | Tipe | Wajib | Keterangan |
+| Parameter | Type | Required | Description |
 |---|---|---|---|
-| `quote` | string | Salah satu dari `quote`/`attestation_url`/`endpoint` | Byte quote TDX sebagai base64 (atau hex). |
-| `attestation_url` | string | Salah satu | URL langsung dokumen quote/report — diambil lalu diverifikasi. |
-| `endpoint` | string | Salah satu | Base URL endpoint/provider — di-probing klaim TEE-nya (fallback, lihat 7.4). |
-| `expected_mrtd` | string (hex, 96 karakter) | Tidak | MRTD yang diharapkan. |
-| `expected_rtmr0` … `expected_rtmr3` | string (hex) | Tidak | RTMR0–3 yang diharapkan. |
-| `expected_report_data` | string (hex, maks 128 karakter) | Tidak | REPORTDATA yang diharapkan. |
-| `expected_tee` | string | Tidak (default `"TDX"`) | Tipe TEE yang diharapkan (`TDX`, `SGX`, `SEV-SNP`). |
-| `fetch_collateral` | boolean | Tidak (default true) | Ambil TCB info / QE identity / CRL dari Intel PCS. |
-| `collateral` | object | Tidak | Collateral Intel PCS yang sudah diambil sebelumnya (untuk test / cache) — berisi `tcb_info`, signature, issuer chain, CRL. |
-| `trusted_root_pem` | string (PEM) | Tidak | Trust anchor pengganti root Intel yang di-pin — **hanya untuk test**. |
+| `quote` | string | One of `quote`/`attestation_url`/`endpoint` | TDX quote bytes as base64 (or hex). |
+| `attestation_url` | string | One of | URL of a quote/report document — fetched then verified. |
+| `endpoint` | string | One of | Provider/endpoint base URL — its TEE claims are probed (fallback, see 7.4). |
+| `expected_mrtd` | string (hex, 96 chars) | No | Expected MRTD. |
+| `expected_rtmr0` … `expected_rtmr3` | string (hex) | No | Expected RTMR0–3. |
+| `expected_report_data` | string (hex, max 128 chars) | No | Expected REPORTDATA. |
+| `expected_tee` | string | No (default `"TDX"`) | Expected TEE type (`TDX`, `SGX`, `SEV-SNP`). |
+| `fetch_collateral` | boolean | No (default true) | Fetch TCB info / QE identity / CRL from Intel PCS. |
+| `collateral` | object | No | Previously fetched Intel PCS collateral (for tests / cache) — contains `tcb_info`, signature, issuer chain, CRL. |
+| `trusted_root_pem` | string (PEM) | No | Replacement trust anchor for the pinned Intel root — **tests only**. |
 
-### 7.4 Jalur fallback (tanpa quote)
+### 7.4 Fallback path (no quote)
 
-Kalau tidak ada quote sama sekali (hanya URL endpoint), tool
-**hanya memprobing** endpoint: GET root + path umum
+With no quote at all (only an endpoint URL), the tool
+**only probes** the endpoint: GET root + common paths
 (`/attestation`, `/v1/attestation`, `/tee`,
-`/.well-known/attestation`, `/health`, `/v1/models`) dan mencari
-keyword TEE (`tdx`, `sgx`, `sev`, `tee`, `attestation`,
-`confidential`, `enclave`, `trust domain`) di responsnya.
+`/.well-known/attestation`, `/health`, `/v1/models`) and searches
+for TEE keywords (`tdx`, `sgx`, `sev`, `tee`, `attestation`,
+`confidential`, `enclave`, `trust domain`) in the responses.
 
-Jalur ini **hanya bisa bilang** "endpoint mengklaim TEE" atau
-"dokumen terlihat masuk akal" — **tidak pernah "verified"**.
-`verified` tetap `False` dan daftar `unverified_items` menjelaskan
-apa saja yang tidak dicek (rantai signature, pengukuran, revocation).
+This path can **only say** "the endpoint claims TEE" or
+"the document looks plausible" — **never "verified"**.
+`verified` stays `False` and the `unverified_items` list explains
+what was not checked (signature chain, measurements, revocation).
 
-Kalau `attestation_url` mengembalikan dokumen tapi bukan quote yang
-bisa di-decode, hanya **struktur** dokumennya yang divalidasi (JSON
-+ field TEE/quote, atau blob base64 + header byte) — lagi-lagi tanpa
-verifikasi kriptografis.
+If `attestation_url` returns a document that isn't a decodable quote, only the
+**structure** of the document is validated (JSON
++ TEE/quote fields, or a base64 blob + header bytes) — again without
+cryptographic verification.
 
-### 7.5 Contoh pemakaian
+### 7.5 Usage example
 
 ```python
 from tools.cek_atestasi import cek_atestasi
 
-# Verifikasi quote langsung (base64/hex)
+# Verify a quote directly (base64/hex)
 cek_atestasi(quote="<base64-quote>", expected_mrtd="<hex-96-char>")
 # {"ok": True, "verified": True/False, "tee_type": "TDX",
 #  "quote_version": 4, "fmspc": "...", "tcb_status": "UpToDate",
 #  "qe_status": "UpToDate", "checks": [...],
 #  "verified_items": [...], "unverified_items": [...], ...}
 
-# Ambil quote dari URL lalu verifikasi
+# Fetch a quote from a URL then verify it
 cek_atestasi(attestation_url="https://provider.example/attestation")
 
-# Hanya probing klaim (tanpa quote) — verified selalu False
+# Only probe claims (no quote) — verified always False
 cek_atestasi(endpoint="https://llm.chutes.ai")
 # {"ok": True, "verified": False, "tee_claimed": True/False,
 #  "evidence": [...], "notes": "No quote available, so only ..."}
 ```
 
-### 7.6 Batasan jujur
+### 7.6 Honest limitations
 
-1. **Root CA CRL tidak disediakan Intel PCS** — jadi sub-check
-   revocation intermediate CA dilewati (dicatat di hasil).
-   Revocation **PCK leaf tetap dicek** via PCK CRL.
-2. **Verifikasi quote penuh butuh quote ASLI provider** (mis.
-   Chutes/Targon) — sampai quote asli tersedia, jalur quote
-   dibuktikan dengan quote sintetis + collateral PCS asli (lihat
+1. **The Root CA CRL is not provided by Intel PCS** — so the
+   intermediate CA revocation sub-check is skipped (noted in the result).
+   **PCK leaf revocation is still checked** via the PCK CRL.
+2. **Full quote verification needs a REAL provider quote** (e.g.
+   Chutes/Targon) — until a real quote is available, the quote path
+   is proven with synthetic quotes + real PCS collateral (see
    [`tests/test_tdx.py`](tests/test_tdx.py)).
-3. Tanpa quote, tool hanya bisa memprobing klaim — `verified` tetap
+3. Without a quote, the tool can only probe claims — `verified` stays
    False.
 
 ---
@@ -844,98 +838,98 @@ cek_atestasi(endpoint="https://llm.chutes.ai")
 
 **File:** [`tools/edit_file.py`](tools/edit_file.py)
 
-**Tujuan:** mengedit file teks di dalam workspace proyek (baca/tulis).
-Diadaptasi dari tool workspace ponai v7.13, dengan tambahan keamanan
-dan tiga enhancement bitel (diff preview, rollback, validasi sintaks).
+**Purpose:** edit text files inside the project workspace (read/write).
+Adapted from the ponai v7.13 workspace tool, with extra safety
+and three bitel enhancements (diff preview, rollback, syntax validation).
 
-### 8.1 Parameter
+### 8.1 Parameters
 
-| Parameter | Tipe | Wajib | Keterangan |
+| Parameter | Type | Required | Description |
 |---|---|---|---|
-| `filepath` (alias `path`) | string | Ya | Path file, relatif terhadap workspace atau absolut di dalamnya. |
-| `old_string` | string | Tidak | Teks yang diganti. String kosong = buat file baru dengan `new_string`. |
-| `new_string` | string | Ya (kecuali `rollback=True`) | Teks pengganti / isi file saat membuat. |
-| `workspace` | string | Tidak (default `~/workspace/bittensor-assistant`) | Root workspace. |
-| `preview_only` (alias `dry_run`) | boolean | Tidak | `True` = jangan tulis apa-apa, kembalikan diff saja (lihat 8.3). |
-| `rollback` | boolean | Tidak | `True` = kembalikan file dari backup `.bak` terbaru, bukan mengedit (lihat 8.4). |
+| `filepath` (alias `path`) | string | Yes | File path, relative to the workspace or absolute inside it. |
+| `old_string` | string | No | Text to replace. Empty string = create a new file with `new_string`. |
+| `new_string` | string | Yes (except when `rollback=True`) | Replacement text / file content when creating. |
+| `workspace` | string | No (default `~/workspace/bittensor-assistant`) | Workspace root. |
+| `preview_only` (alias `dry_run`) | boolean | No | `True` = don't write anything, return only the diff (see 8.3). |
+| `rollback` | boolean | No | `True` = restore the file from the newest `.bak` backup, not edit (see 8.4). |
 
-### 8.2 Pencocokan 3 tingkat + idempotensi
+### 8.2 Three-level matching + idempotency
 
-Penggantian dicari dalam 3 tingkat: **exact** (persis) → lalu
-**whitespace-insensitive** (per baris, spasi diabaikan) → lalu
-**regex** (satu penggantian pertama). Satu edit per panggilan.
+Replacement is searched in 3 levels: **exact** (verbatim) → then
+**whitespace-insensitive** (per line, spaces ignored) → then
+**regex** (first replacement only). One edit per call.
 
-**Idempotensi:** kalau `old_string` tidak ditemukan tapi `new_string`
-sudah ada di file, tool melaporkan sukses dengan strategy
-`"already-applied"` — model tidak boleh mengulang edit yang sama.
+**Idempotency:** if `old_string` is not found but `new_string`
+already exists in the file, the tool reports success with strategy
+`"already-applied"` — the model must not repeat the same edit.
 
-**Membuat file:** kalau file belum ada dan `old_string` kosong, file
-dibuat berisi `new_string` (direktori induk dibuat bila perlu).
-Kalau file belum ada dan `old_string` terisi → error.
+**Creating a file:** if the file doesn't exist and `old_string` is empty, the file
+is created containing `new_string` (parent directories are created if needed).
+If the file doesn't exist and `old_string` is set → error.
 
-**Sandbox (keamanan):** path target harus resolve di dalam workspace.
-Path absolut di luar workspace dan escape `..` **ditolak**.
+**Sandbox (security):** the target path must resolve inside the workspace.
+Absolute paths outside the workspace and `..` escapes are **rejected**.
 
 ### 8.3 Diff preview
 
-Setiap edit yang berhasil (dan setiap preview) mengembalikan **unified
-diff beneran** (`difflib.unified_diff`, header `--- a/<nama>` /
-`+++ b/<nama>` + baris `-`/`+`) di field `diff`. Parameter
-`preview_only=True` (alias `dry_run=True`) mengembalikan diff **tanpa
-menulis apa pun ke disk** (`"preview_only": true`).
+Every successful edit (and every preview) returns a **real unified
+diff** (`difflib.unified_diff`, header `--- a/<name>` /
+`+++ b/<name>` + `-`/`+` lines) in the `diff` field. The
+`preview_only=True` parameter (alias `dry_run=True`) returns the diff **without
+writing anything to disk** (`"preview_only": true`).
 
 ### 8.4 Rollback
 
-Sebelum setiap penulisan, isi lama disimpan ke backup
-`<nama>.bak` di sebelah file target (selalu di dalam workspace, karena
-satu direktori dengan target). Cara pakai:
+Before every write, the old content is saved to a backup
+`<name>.bak` next to the target file (always inside the workspace, since
+it's in the same directory as the target). Usage:
 
-- `edit_file(..., rollback=True)` — kembalikan file dari backup
-  terbaru (tidak perlu `new_string`).
-- Fungsi `rollback_file(filepath, workspace=...)` yang diekspos
-  langsung — mengembalikan `{"ok": ..., "strategy": "rollback",
+- `edit_file(..., rollback=True)` — restore the file from the newest
+  backup (no `new_string` needed).
+- The `rollback_file(filepath, workspace=...)` function exposed
+  directly — returns `{"ok": ..., "strategy": "rollback",
   "backup": ..., "diff": ...}`.
 
-Tanpa backup → `ok: False` dengan error yang jelas. File `.bak`
-termasuk yang dikecualikan di `.gitignore` (tidak ikut ke repo).
+Without a backup → `ok: False` with a clear error. `.bak` files
+are excluded in `.gitignore` (not committed to the repo).
 
-### 8.5 Validasi sintaks
+### 8.5 Syntax validation
 
-Setelah menulis file `.py`, isinya dicek dengan `compile()`. Kalau
-sintaks rusak, penulisan **otomatis di-rollback** ke isi sebelumnya
-(file yang baru dibuat langsung **dihapus**) dan panggilan
-mengembalikan `ok: False` + `rolled_back: True` + error yang menyebut
-"sintaks" dan **nomor baris**. File non-`.py` tidak dicek.
+After writing a `.py` file, its content is checked with `compile()`. If the
+syntax is broken, the write is **automatically rolled back** to the previous
+content (a newly created file is **deleted** immediately) and the call
+returns `ok: False` + `rolled_back: True` + an error naming
+"syntax" and the **line number**. Non-`.py` files are not checked.
 
-### 8.6 Contoh pemakaian
+### 8.6 Usage example
 
 ```python
 from tools.edit_file import edit_file, rollback_file
 
-# Lihat diff dulu tanpa menulis
+# See the diff first without writing
 edit_file(filepath="notes.txt", old_string="lama", new_string="baru",
           preview_only=True)
 # {"ok": True, "strategy": "exact", "occurrences": 1,
 #  "diff": "--- a/notes.txt\n+++ b/notes.txt\n-...lama\n+...baru\n",
 #  "preview_only": True, ...}
 
-# Tulis beneran
+# Write for real
 edit_file(filepath="notes.txt", old_string="lama", new_string="baru")
 # {"ok": True, "strategy": "exact", "occurrences": 1, "diff": "..."}
 
-# Edit yang sama lagi -> sudah diterapkan (bukan error)
+# Same edit again -> already applied (not an error)
 edit_file(filepath="notes.txt", old_string="lama", new_string="baru")
 # {"ok": True, "strategy": "already-applied", ...}
 
-# Buat file baru
+# Create a new file
 edit_file(filepath="baru.py", old_string="", new_string="x = 1\n")
 
-# Kembalikan ke isi sebelumnya
+# Restore the previous content
 edit_file(filepath="notes.txt", rollback=True)
-# atau: rollback_file(filepath="notes.txt")
+# or: rollback_file(filepath="notes.txt")
 # {"ok": True, "strategy": "rollback", "backup": ".../notes.txt.bak", ...}
 
-# Edit .py yang sintaksnya rusak -> otomatis rollback
+# Edit a .py file with broken syntax -> automatic rollback
 edit_file(filepath="a.py", old_string="x = 1", new_string="x = (")
 # {"ok": False, "error": "syntax error in a.py line 1: ...",
 #  "rolled_back": True, ...}
@@ -947,52 +941,52 @@ edit_file(filepath="a.py", old_string="x = 1", new_string="x = (")
 
 **File:** [`tools/run_command.py`](tools/run_command.py)
 
-**Tujuan:** menjalankan perintah shell di dalam workspace proyek dan
-mengembalikan stdout/stderr + exit code — dengan batas aman dan
-**diagnosis error otomatis** saat perintah gagal.
+**Purpose:** run shell commands inside the project workspace and
+return stdout/stderr + exit code — with safety limits and
+**automatic error diagnosis** when a command fails.
 
-### 9.1 Parameter
+### 9.1 Parameters
 
-| Parameter | Tipe | Wajib | Keterangan |
+| Parameter | Type | Required | Description |
 |---|---|---|---|
-| `command` | string | Ya | Perintah shell yang dijalankan. |
-| `timeout` | integer | Tidak (default 30, maks 300) | Timeout dalam detik. |
-| `workspace` | string | Tidak (default `~/workspace/bittensor-assistant`) | Working directory (cwd) perintah. |
+| `command` | string | Yes | Shell command to run. |
+| `timeout` | integer | No (default 30, max 300) | Timeout in seconds. |
+| `workspace` | string | No (default `~/workspace/bittensor-assistant`) | Working directory (cwd) for the command. |
 
-### 9.2 Aturan & batas
+### 9.2 Rules & limits
 
-- Berjalan di dalam workspace (`cwd` = workspace).
-- Output digabung (stdout + stderr) dan di-cap **5000 karakter**.
-- Perintah yang jelas-jelas merusak **diblokir sebelum dieksekusi**:
-  `rm -rf /`, `rm --no-preserve-root`, `mkfs`, `dd` ke device,
-  redirect ke block device (`> /dev/sd*`), fork bomb, `chmod`/`chown`
-  pada `/`, `shutdown`/`reboot`/`poweroff`/`halt`, `init 0/6`,
+- Runs inside the workspace (`cwd` = workspace).
+- Output is combined (stdout + stderr) and capped at **5000 characters**.
+- Clearly destructive commands are **blocked before execution**:
+  `rm -rf /`, `rm --no-preserve-root`, `mkfs`, `dd` to a device,
+  redirect to a block device (`> /dev/sd*`), fork bomb, `chmod`/`chown`
+  on `/`, `shutdown`/`reboot`/`poweroff`/`halt`, `init 0/6`,
   `curl | sh`, `wget | sh`.
-- Shell dipakai (diperlukan untuk pipe/grep), tapi hanya setelah
-  lolos blocklist.
+- A shell is used (needed for pipes/grep), but only after
+  passing the blocklist.
 
-### 9.3 Diagnosis error otomatis
+### 9.3 Automatic error diagnosis
 
-Saat perintah gagal (exit code bukan 0), hasil juga berisi field
-`diagnosis: {category, likely_cause, suggestion}`. Diagnosis memakai
-**output LENGKAP** (sebelum di-cap 5000 karakter) supaya pola error
-di akhir output tidak hilang. Pesan diagnosis berbahasa Indonesia.
+When a command fails (non-zero exit code), the result also contains a
+`diagnosis: {category, likely_cause, suggestion}` field. Diagnosis uses the
+**FULL output** (before the 5000-character cap) so error patterns
+at the end of the output aren't lost. Diagnosis messages are in Indonesian.
 
-| Kategori | Pemicu | Saran |
+| Category | Trigger | Suggestion |
 |---|---|---|
-| `command-not-found` | Exit 127 / "command not found" | Periksa ejaan/nama perintah, cek instalasi dan PATH (`which` / `command -v`), instal paketnya bila belum terinstal. |
-| `module-not-found` | `ModuleNotFoundError` / `ImportError` | Instal modulnya di venv proyek (`.venv/bin/pip install <modul>`); pastikan Python/venv yang dipakai sama dengan tempat modul diinstal. |
-| `permission-denied` | "Permission denied" | Cek hak akses/kepemilikan (`ls -l`); beri izin eksekusi (`chmod +x`) bila file script. |
-| `syntax-error` | `SyntaxError` (dengan file + nomor baris dari traceback) | Periksa sintaks Python di file/baris tersebut (kurung/kutip/indentasi); perbaiki lalu jalankan ulang. |
-| `file-not-found` | `FileNotFoundError` / "No such file or directory" | Periksa path/ejaan file atau direktori (`ls <direktori>`); pastikan file sudah dibuat atau path benar relatif terhadap workspace. |
-| `timeout` | Perintah tidak selesai dalam batas timeout | Naikkan timeout (maks 300 detik), atau periksa apakah perintah menunggu input / macet / terlalu lama. |
-| `unknown` | Tidak ada pola yang cocok | Baris error terakhir dijadikan penyebab; periksa output lengkap dan exit code, coba jalankan manual. |
+| `command-not-found` | Exit 127 / "command not found" | Check the command spelling/name, check installation and PATH (`which` / `command -v`), install the package if not yet installed. |
+| `module-not-found` | `ModuleNotFoundError` / `ImportError` | Install the module in the project venv (`.venv/bin/pip install <module>`); make sure the Python/venv used is the same one where the module is installed. |
+| `permission-denied` | "Permission denied" | Check permissions/ownership (`ls -l`); grant execute permission (`chmod +x`) if it's a script file. |
+| `syntax-error` | `SyntaxError` (with file + line number from the traceback) | Check the Python syntax in that file/line (brackets/quotes/indentation); fix it then run again. |
+| `file-not-found` | `FileNotFoundError` / "No such file or directory" | Check the file or directory path/spelling (`ls <directory>`); make sure the file has been created or the path is correct relative to the workspace. |
+| `timeout` | Command didn't finish within the timeout | Raise the timeout (max 300 seconds), or check whether the command is waiting for input / stuck / too slow. |
+| `unknown` | No pattern matched | The last error line is used as the cause; check the full output and exit code, try running manually. |
 
-Jalur sukses **tidak** mendapat field `diagnosis`. Jalur timeout
-mengembalikan diagnosis kategori `timeout` langsung (tanpa menunggu
+The success path does **not** get a `diagnosis` field. The timeout path
+returns a `timeout`-category diagnosis directly (without waiting for
 output).
 
-### 9.4 Contoh pemakaian
+### 9.4 Usage example
 
 ```python
 from tools.run_command import run_command
@@ -1017,185 +1011,182 @@ run_command(command="sleep 2", timeout=1)
 
 ---
 
-## 10. Backend & konfigurasi
+## 10. Backend & configuration
 
-### 10.1 Variabel environment
+### 10.1 Environment variables
 
-Semua konfigurasi backend lewat env var — ganti backend tidak perlu
-ubah kode. File contoh: [`.env.example`](.env.example) (salin ke
-`.env`, lalu isi). Server memuat `.env` dengan loader minimal
-(`KEY=VALUE`, tanpa dependensi `python-dotenv`) dan **tidak menimpa**
-env yang sudah ada.
+All backend configuration goes through env vars — switching backends needs
+no code change. Example file: [`.env.example`](.env.example) (copy to
+`.env`, then fill in). The server loads `.env` with a minimal loader
+(`KEY=VALUE`, no `python-dotenv` dependency) and **does not override**
+env vars that are already set.
 
-| Variabel | Default (dev) | Keterangan |
+| Variable | Default (dev) | Description |
 |---|---|---|
-| `LLM_BASE_URL` | `http://127.0.0.1:8767/v1` | Base URL backend LLM OpenAI-compatible. Direct: `https://api.packet.ai/v1`. |
-| `LLM_MODEL` | `nvidia-deepseek-v4-1-flash-nvfp4` | Model backend. |
-| `LLM_API_KEY` | `proxy` (placeholder) | Wajib terisi — `tools` menolak key kosong. Untuk proxy lokal boleh placeholder (proxy mengabaikan key); URL direct butuh key asli. **Jangan pernah tulis key asli ke file yang di-commit, dan jangan print key ke log.** |
-| `PORT` | `8000` | Port server web. |
-| `INFERENCE_ENDPOINTS` | (kosong) | JSON list endpoint untuk mode compare `test_inference` (lihat Bab 5.2). Field kosong diambil dari `LLM_*`. |
+| `LLM_BASE_URL` | `http://127.0.0.1:8767/v1` | OpenAI-compatible LLM backend base URL. Direct: `https://api.packet.ai/v1`. |
+| `LLM_MODEL` | `nvidia-deepseek-v4-1-flash-nvfp4` | Backend model. |
+| `LLM_API_KEY` | `proxy` (placeholder) | Must be set — `tools` reject an empty key. For the local proxy a placeholder is fine (the proxy ignores the key); a direct URL needs a real key. **Never write a real key into a committed file, and never print a key to the log.** |
+| `PORT` | `8000` | Web server port. |
+| `INFERENCE_ENDPOINTS` | (empty) | JSON list of endpoints for `test_inference` compare mode (see Chapter 5.2). Empty fields are taken from `LLM_*`. |
 
-### 10.2 Backend dev: DeepSeek via proxy packet.ai
+### 10.2 Dev backend: DeepSeek via packet.ai proxy
 
-Backend dev adalah **packet.ai DeepSeek V4.1 Flash** lewat proxy lokal
-`http://127.0.0.1:8767/v1` (proxy menangani auth ke `api.packet.ai`,
-jadi `LLM_API_KEY` boleh placeholder `"proxy"`). Model DeepSeek
-"reasoning dulu": `max_tokens` besar (4096) dan agent membaca
-`reasoning_content` kalau `content` kosong.
+The dev backend is **packet.ai DeepSeek V4.1 Flash** via the local proxy
+`http://127.0.0.1:8767/v1` (the proxy handles auth to `api.packet.ai`,
+so `LLM_API_KEY` can be the placeholder `"proxy"`). The DeepSeek model
+"reasons first": large `max_tokens` (4096) and the agent reads
+`reasoning_content` if `content` is empty.
 
-**Proxy 8767 mati di setiap restart VM** — hidupkan lagi sebelum
-menjalankan server (perintah restart yang didokumentasikan memakai
-`setsid nohup` supaya tidak mati saat sesi exec berakhir). Kalau
-proxy mati, `/api/chat` mengembalikan pesan error yang jelas (bukan
-crash diam-diam).
+**Proxy 8767 dies on every VM restart** — restart it before
+running the server (the documented restart command uses
+`setsid nohup` so it doesn't die when the exec session ends). If the
+proxy is down, `/api/chat` returns a clear error message (not a
+silent crash).
 
-**Free tier DeepSeek rate-limit** kalau dipanggil beruntun. Agent
-core sudah retry 3x + backoff; kalau masih gagal, server menampilkan
-pesan ramah "coba lagi sebentar" dan user bisa coba lagi setelah
-~1 menit. Free tier packet.ai berakhir **15 Des 2026** — setelah itu
-backend dev perlu diganti (lihat 10.3).
+**The DeepSeek free tier rate-limits** when called in rapid succession. The agent
+core already retries 3x + backoff; if it still fails, the server shows a
+friendly "try again in a moment" message and the user can try again after
+~1 minute. The packet.ai free tier ends **15 Dec 2026** — after that
+the dev backend needs to be replaced (see 10.3).
 
-### 10.3 Swap backend sebelum submit: SayGM (subnet 28)
+### 10.3 Backend swap before submission: SayGM (subnet 28)
 
-Sebelum submit hackathon, backend diganti ke **inference Bittensor**
-(yang dinilai Track 3) — cukup ganti 3 env var, tanpa ubah kode:
+Before the hackathon submission, the backend is swapped to **Bittensor
+inference** (what Track 3 judges) — just change 3 env vars, no code change:
 
 ```bash
 LLM_BASE_URL=https://api.saygm.com/v1 \
 LLM_MODEL=deepseek-v4.1-flash \
-LLM_API_KEY=<key SayGM> \
+LLM_API_KEY=<SayGM key> \
 .venv/bin/python web/server.py
 ```
 
-SayGM adalah subnet Bittensor **SN28** — gateway LLM yang
-OpenAI-compatible (`https://api.saygm.com/v1`). Akun baru yang
-eligible mendapat **kredit gratis $1** untuk mencoba model apa pun,
-**tanpa kartu** (top-up kartu min $5; top-up crypto USDC/TAO/Alpha
-min $0,01). Konfigurasi SayGM proyek ini disimpan di file
-**`.env.saygm`** (di samping `.env`, **tidak ikut ke repo** —
-lihat `.gitignore`). File itu berisi `LLM_BASE_URL`,
-`LLM_MODEL`, dan `LLM_API_KEY` untuk SayGM; **nilainya tidak
-ditulis di dokumen ini**.
+SayGM is Bittensor subnet **SN28** — an OpenAI-compatible LLM gateway
+(`https://api.saygm.com/v1`). Eligible new accounts get **$1 free credit**
+to try any model, **no card** (card top-up min $5; crypto USDC/TAO/Alpha top-up
+min $0.01). This project's SayGM configuration is stored in the file
+**`.env.saygm`** (next to `.env`, **not committed to the repo** —
+see `.gitignore`). That file contains `LLM_BASE_URL`,
+`LLM_MODEL`, and `LLM_API_KEY` for SayGM; **its values are not
+written in this document**.
 
-**Rencana swap (disetujui user):** dev tetap DeepSeek; swap ke SayGM
-+ tes **sebelum submit**. Kredit $1 dipakai **irit** (testing swap +
-video demo saja, ~50–100 interaksi) dan sisanya disimpan supaya juri
-bisa mencoba produk setelah submit. Kalau $1 habis, API berhenti
-(prepaid, tidak auto-charge). Estimasi: $1 ≈ 500–1.800 interaksi
-agent pada harga DeepSeek SayGM ($0,08 input / $0,32 output per
-1M token).
+**Swap plan (user-approved):** dev stays on DeepSeek; swap to SayGM
++ test **before submitting**. The $1 credit is used **sparingly** (swap testing +
+demo video only, ~50–100 interactions) and the rest is saved so the judges
+can try the product after submission. If the $1 runs out, the API stops
+(prepaid, no auto-charge). Estimate: $1 ≈ 500–1,800 agent
+interactions at SayGM's DeepSeek prices ($0.08 input / $0.32 output per
+1M tokens).
 
-**ID model persis di API SayGM belum terverifikasi** — konfirmasi saat
-tes swap (nilai `LLM_MODEL` di `.env.saygm` adalah perkiraan dari
-nama model di halaman pricing SayGM).
+**The exact model ID in the SayGM API is VERIFIED — `deepseek-v4.1-flash`** (confirmed by live calls on 6 Dec 2026: the smart routing test and its retry both returned answers with this model ID; see §12.2).
 
-Backend lain yang OpenAI-compatible (`/chat/completions`) juga bisa
-dipakai — termasuk Chutes (`https://llm.chutes.ai/v1`, **tidak ada
-free tier**: pay-per-token, tanpa minimum, tanpa kartu) dan endpoint
-subnet Bittensor lainnya. Targon **bukan lagi opsi inference
-per-token** (sekarang sewa GPU; `https://api.targon.com/v1` sudah
-mati, HTTP 410). Banding multi-endpoint bisa dites sekaligus lewat
-`INFERENCE_ENDPOINTS` (Bab 5.2).
+Other OpenAI-compatible backends (`/chat/completions`) can also be
+used — including Chutes (`https://llm.chutes.ai/v1`, **no free
+tier**: pay-per-token, no minimum, no card) and other Bittensor subnet
+endpoints. Targon is **no longer a per-token inference option**
+(now GPU rental; `https://api.targon.com/v1` is
+dead, HTTP 410). Multi-endpoint comparison can be tested at once via
+`INFERENCE_ENDPOINTS` (Chapter 5.2).
 
-### 10.4 Menjalankan server
+### 10.4 Running the server
 
 ```bash
 cd ~/workspace/bittensor-assistant
 .venv/bin/python web/server.py
-# lalu buka http://localhost:8000
+# then open http://localhost:8000
 ```
 
-Atau dengan uvicorn langsung:
+Or with uvicorn directly:
 
 ```bash
 .venv/bin/uvicorn web.server:app --host 0.0.0.0 --port 8000
 ```
 
-Server tidak dibiarkan jalan setelah selesai dipakai (matikan saat
-tidak diperlukan).
+The server is not left running after use (turn it off when
+not needed).
 
 ---
 
 ## 11. Web UI
 
-### 11.1 Cara jalanin
+### 11.1 How to run it
 
-Lihat Bab 10.4. Buka `http://localhost:8000` di browser HP/laptop.
-Playground chat satu file, responsif, HP-friendly.
+See Chapter 10.4. Open `http://localhost:8000` in a phone/laptop browser.
+Single-file chat playground, responsive, phone-friendly.
 
-Contoh pertanyaan yang bisa dicoba:
+Example questions to try:
 
-- "Apa itu subnet 64 (Chutes) di Bittensor?"
-- "Subnet mana yang bagus buat inference teks?"
-- "Test inference: jawab 2+2"
+- "What is subnet 64 (Chutes) in Bittensor?"
+- "Which subnet is good for text inference?"
+- "Test inference: answer 2+2"
 
-Jawaban menampilkan chip tool yang dipakai (hijau = sukses, merah =
-gagal). Kalau backend rate limited, muncul pesan ramah "coba lagi
-sebentar".
+Answers show the tool chips used (green = success, red =
+failure). If the backend is rate limited, a friendly "try again
+in a moment" message appears.
 
-### 11.2 Endpoint
+### 11.2 Endpoints
 
-| Endpoint | Metode | Keterangan |
+| Endpoint | Method | Description |
 |---|---|---|
-| `/` | GET | Halaman playground chat ([`web/index.html`](web/index.html)). |
-| `/api/health` | GET | Status, model, `base_url` (tanpa key), apakah backend bisa dihubungi (`backend_reachable`), dan daftar tools. |
-| `/api/chat` | POST | Body `{"message": "..."}` (1–4000 karakter). Menjalankan agent dengan system prompt Bittensor + 7 tools; mengembalikan `{"answer", "tool_calls", "turns", "error"}`. Def sync (bukan async) supaya `run_agent_sync` yang memakai `asyncio.run()` aman di threadpool FastAPI. |
-| `/logo.png` | GET | Logo bitel ([`assets/bitel-logo.png`](assets/bitel-logo.png)), dipakai header Web UI + favicon. |
+| `/` | GET | Chat playground page ([`web/index.html`](web/index.html)). |
+| `/api/health` | GET | Status, model, `base_url` (without key), whether the backend is reachable (`backend_reachable`), and the tool list. |
+| `/api/chat` | POST | Body `{"message": "..."}` (1–4000 characters). Runs the agent with the Bittensor system prompt + 7 tools; returns `{"answer", "tool_calls", "turns", "error"}`. A sync def (not async) so `run_agent_sync` using `asyncio.run()` is safe in FastAPI's threadpool. |
+| `/logo.png` | GET | bitel logo ([`assets/bitel-logo.png`](assets/bitel-logo.png)), used in the Web UI header + favicon. |
 
-`GET /api/health` mengecek backend dengan `GET {base_url}/models`
-(timeout 3 detik). `POST /api/chat` yang gagal mengembalikan pesan
-error ramah berbahasa Indonesia (rate limit → "coba lagi sebentar";
-backend tidak terjangkau → cek proxy / env).
+`GET /api/health` checks the backend with `GET {base_url}/models`
+(3-second timeout). A failing `POST /api/chat` returns a friendly
+error message in Indonesian (rate limit → "try again in a moment";
+backend unreachable → check proxy / env).
 
-### 11.3 Identitas visual (beda dari Pena)
+### 11.3 Visual identity (different from Pena)
 
-Web UI dipoles dengan skill motion-design (ui-ux-pro-max +
-frontend-design + GSAP) — **skill yang sama** dengan landing page
-Pena, tapi **identitas visualnya beda** (perintah user: "jangan sama,
-bedain" — warna dan tampilannya juga):
+The Web UI was polished with the motion-design skill (ui-ux-pro-max +
+frontend-design + GSAP) — the **same skill** as the Pena landing page,
+but with a **different visual identity** (user order: "don't make it the same,
+make it different" — colors and look too):
 
-| Aspek | bitel (Web UI ini) | Pena (landing page, pembanding) |
+| Aspect | bitel (this Web UI) | Pena (landing page, comparison) |
 |---|---|---|
-| Palet | Gelap charcoal-indigo `#0d0e1a` / `#171829` + **violet `#7c6cff`** (primer) + **amber `#f5a524`** (aksen: tombol Kirim, pill BITTENSOR TOOL, glow) | Lime/ink, landing terang |
-| Tipografi | Monospace uppercase + letter-spacing untuk judul/meta/label/chip (nuansa terminal/dev-tool); body system-ui | Berbeda |
-| Struktur | Playground tool developer (header + health + log + composer) — bukan layout/section landing page | Landing page |
+| Palette | Dark charcoal-indigo `#0d0e1a` / `#171829` + **violet `#7c6cff`** (primary) + **amber `#f5a524`** (accent: Send button, BITTENSOR TOOL pill, glow) | Lime/ink, bright landing |
+| Typography | Uppercase monospace + letter-spacing for titles/meta/labels/chips (terminal/dev-tool feel); body system-ui | Different |
+| Structure | Developer tool playground (header + health + log + composer) — not a landing page layout/sections | Landing page |
 
-Sukses = emerald, gagal = rose (semantik fungsional saja).
-Logo 52px rounded dengan ring violet di header.
+Success = emerald, failure = rose (functional semantics only).
+52px rounded logo with a violet ring in the header.
 
-### 11.4 Animasi (GSAP inline, tanpa CDN)
+### 11.4 Animation (inline GSAP, no CDN)
 
-- **GSAP 3.15.1 bundled inline** (73.357 byte, dari `npm pack
-  gsap@3`, ditempel utuh di `<script>`) — **tanpa CDN apa pun**
-  (CDN diblokir di HP user; grep HTML yang di-serve = 0 referensi
-  eksternal, kecuali `/logo.png` lokal).
-- Archetype Corporate/Premium, signature easing
-  `cubic-bezier(0.2,0,0,1)`, durasi quick 120ms / standard 250ms /
-  slow 450ms. Entrance header/pesan/composer dengan stagger, chip
-  tool micro-cascade 40ms, error shake 350ms, tiga layer motion
+- **GSAP 3.15.1 bundled inline** (73,357 bytes, from `npm pack
+  gsap@3`, pasted whole into `<script>`) — **no CDN at all**
+  (CDNs are blocked on the user's phone; grep of the served HTML = 0 external
+  references, except local `/logo.png`).
+- Corporate/Premium archetype, signature easing
+  `cubic-bezier(0.2,0,0,1)`, quick 120ms / standard 250ms /
+  slow 450ms durations. Header/message/composer entrances with stagger, tool
+  chip micro-cascade 40ms, error shake 350ms, three motion layers
   (primary + secondary + ambient glow drift + dot pulse).
-- **Fallback CSS** `@keyframes` di bawah `html.no-gsap` +
-  `prefers-reduced-motion` mematikan animasi.
+- **CSS fallback** `@keyframes` under `html.no-gsap` +
+  `prefers-reduced-motion` disables animation.
 
 ### 11.5 System prompt
 
-[`web/system_prompt.md`](web/system_prompt.md) (Bahasa Indonesia):
-agent adalah asisten AI untuk developer Bittensor; pakai tools
-kapan pun jawaban butuh data nyata; jawab ringkas dan jelas; kalau
-tidak yakin, katakan tidak yakin; **jangan pernah klaim verifikasi /
-atestasi yang tidak dilakukan tool**; jangan menyebut Gemma atau
-model lain yang tidak dipakai proyek ini; jawab dalam bahasa user
-(default Bahasa Indonesia). Kalau server tidak menemukan file itu,
-dipakai fallback prompt yang sama isinya (di
+[`web/system_prompt.md`](web/system_prompt.md) (English):
+the agent is an AI assistant for Bittensor developers; use tools
+whenever an answer needs real data; answer briefly and clearly; if
+unsure, say so; **never claim verification /
+attestation that a tool didn't perform**; don't mention Gemma or
+other models not used by this project; answer in the user's language
+(default English). If the server can't find that file,
+a fallback prompt with the same content is used (in
 [`web/server.py`](web/server.py)).
 
 ---
 
 ## 12. Testing
 
-Semua test adalah **script standalone** — jalankan langsung dengan
-venv proyek (tidak perlu pytest; pytest tidak terinstal di venv).
-Exit code 0 = semua PASS.
+All tests are **standalone scripts** — run them directly with the
+project venv (no pytest needed; pytest is not installed in the venv).
+Exit code 0 = all PASS.
 
 ```bash
 cd ~/workspace/bittensor-assistant
@@ -1210,171 +1201,170 @@ cd ~/workspace/bittensor-assistant
 .venv/bin/python tests/test_ambil_docs_enhanced.py
 ```
 
-### 12.1 Hasil yang diharapkan (terverifikasi 6 Des 2026)
+### 12.1 Expected results (verified 6 Dec 2026)
 
-| File test | Hasil | Yang dicek |
+| Test file | Result | What is checked |
 |---|---|---|
-| `tests/test_tools.py` | **9/9 PASS** | 7 tools (cek_subnet, ambil_docs, test_inference, verifikasi_output, cek_atestasi, edit_file, run_command) + tamper test live |
-| `tests/test_tdx.py` | **12/12 PASS** | Verifier TDX: quote valid → True (13 check); tamper body/QE → gagal; root salah → gagal; DEBUG on → ditolak; MRTD salah → ditolak; PCK revoked → ditolak; collateral basi → ditolak; tanpa collateral → jujur False; quote sampah → ditolak; collateral PCS asli → lolos |
-| `tests/test_compare.py` | **7/7 PASS** | Banding multi-endpoint: paralel (2 request mock tiba selisih 0,000 dtk), live 2/2 paralel DeepSeek berhasil, satu endpoint gagal tidak menggagalkan yang lain |
-| `tests/test_smart_routing.py` | **9/9 PASS** | Smart routing: skor seimbang (Chutes 97,0 > Targon ~40,2 > SayGM 40,0), preset termurah/terpercaya, data hilang (tunggal = 50,0), resolusi kandidat, callability (key + swap fallback + dead/no-api), mock end-to-end (SayGM terpilih, 3 skor lebih tinggi dilewati beralasan, tanpa api_key di hasil), no-callable jujur gagal, error mode/kriteria, live SATU panggilan SayGM (jawaban `YES`, biaya $0,000002) |
-| `tests/test_agent_core.py` | **SELF-TEST PASS** | Agent core: tool call + jawaban |
-| `tests/test_e2e.py` | **5/5 PASS** | End-to-end: agent jawab soal subnet 64, `test_inference` "What is 2+2?", `verifikasi_output` kriteria contains, server `GET /api/health` + `POST /api/chat` |
-| `tests/test_edit_file_enhanced.py` | **6/6 PASS** | Diff preview, diff preview create, rollback, syntax error rollback, valid .py edit, non-.py tanpa syntax check |
-| `tests/test_run_command_diagnosis.py` | **9/9 PASS** | Diagnosis: command-not-found, module-not-found, permission-denied, syntax-error (2), file-not-found, fallback unknown, backward-compat sukses/block/timeout, tool-spec menyebut diagnosis |
-| `tests/test_ambil_docs_enhanced.py` | **7/7 PASS** | Ranking score, ranking excerpt, multi-source sukses, multi-source partial failure, caching, backward compat, live (opsional) |
+| `tests/test_tools.py` | **9/9 PASS** | 7 tools (cek_subnet, ambil_docs, test_inference, verifikasi_output, cek_atestasi, edit_file, run_command) + live tamper test |
+| `tests/test_tdx.py` | **12/12 PASS** | TDX verifier: valid quote → True (13 checks); tampered body/QE → fail; wrong root → fail; DEBUG on → rejected; wrong MRTD → rejected; revoked PCK → rejected; stale collateral → rejected; no collateral → honest False; garbage quote → rejected; real PCS collateral → passes |
+| `tests/test_compare.py` | **7/7 PASS** | Multi-endpoint comparison: parallel (2 mock requests arriving 0.000s apart), live 2/2 parallel DeepSeek calls succeed, one failing endpoint doesn't fail the others |
+| `tests/test_smart_routing.py` | **9/9 PASS** | Smart routing: balanced score (Chutes 97.0 > Targon ~40.2 > SayGM 40.0), termurah/terpercaya presets, missing data (single = 50.0), candidate resolution, callability (key + swap fallback + dead/no-api), mock end-to-end (SayGM selected, 3 higher-scoring ones skipped with reasons, no api_key in results), honest no-callable failure, error mode/criteria, live ONE SayGM call (answer `YES`, cost $0.000002) |
+| `tests/test_agent_core.py` | **SELF-TEST PASS** | Agent core: tool call + answer |
+| `tests/test_e2e.py` | **5/5 PASS** | End-to-end: agent answers about subnet 64, `test_inference` "What is 2+2?", `verifikasi_output` contains criterion, server `GET /api/health` + `POST /api/chat` |
+| `tests/test_edit_file_enhanced.py` | **6/6 PASS** | Diff preview, diff preview create, rollback, syntax error rollback, valid .py edit, non-.py without syntax check |
+| `tests/test_run_command_diagnosis.py` | **9/9 PASS** | Diagnosis: command-not-found, module-not-found, permission-denied, syntax-error (2), file-not-found, fallback unknown, backward-compat success/block/timeout, tool-spec mentions diagnosis |
+| `tests/test_ambil_docs_enhanced.py` | **7/7 PASS** | Ranking score, ranking excerpt, multi-source success, multi-source partial failure, caching, backward compat, live (optional) |
 
 **Total: 64 checks, 0 FAIL** (9 + 12 + 7 + 9 + 5 + 6 + 9 + 7),
-ditambah self-test agent core. Terverifikasi 6 Des 2026.
+plus the agent core self-test. Verified 6 Dec 2026.
 
-### 12.2 Catatan soal test
+### 12.2 Notes on the tests
 
-- `test_e2e.py` butuh backend hidup (proxy + DeepSeek). Ada jeda
-  antar panggilan LLM dan satu retry setelah 60 detik kalau kena
-  rate limit.
-- Pada satu run, `test_tools.py` sempat 7/9 karena `test_inference`
-  + `verifikasi_output` (live sampling) kena **HTTP 429 rate limit**
-  dari free tier DeepSeek — **bukan regresi** (tidak ada perubahan
-  kode yang menyentuhnya). Setelah jeda 60 detik, retry → 9/9 PASS.
-- Test `ambil_docs` yang live bersifat opsional: kalau offline, test
-  itu skip dengan anggun (tetap PASS).
-- Test TDX memakai quote **sintetis** (dibuat untuk test) +
-  signature collateral PCS **asli** (live dari Intel PCS).
-- Tes live butuh env dev (`LLM_BASE_URL=http://127.0.0.1:8767/v1`,
+- `test_e2e.py` needs a live backend (proxy + DeepSeek). There are pauses
+  between LLM calls and one retry after 60 seconds if
+  rate limited.
+- On one run, `test_tools.py` was briefly 7/9 because `test_inference`
+  + `verifikasi_output` (live sampling) hit **HTTP 429 rate limit**
+  from the DeepSeek free tier — **not a regression** (no code change
+  touched them). After a 60-second pause, retry → 9/9 PASS.
+- The live `ambil_docs` test is optional: if offline, that
+  test skips gracefully (still PASS).
+- The TDX test uses **synthetic** quotes (made for testing) +
+  **real** PCS collateral signatures (live from Intel PCS).
+- Live tests need the dev env (`LLM_BASE_URL=http://127.0.0.1:8767/v1`,
   `LLM_MODEL=nvidia-deepseek-v4-1-flash-nvfp4`, `LLM_API_KEY=proxy`) —
-  tanpa env itu, tes live `test_inference` / `verifikasi_output`
-  gagal dengan "LLM_API_KEY not set" (bukan regresi).
-- Tes live smart routing memakai **SATU** panggilan pendek ke SayGM
-  (biaya terukur $0,000002) — key dibaca dari `.env.saygm` di dalam
-  proses tes dan tidak pernah di-print; kalau file tidak ada, tes
-  live di-skip dengan anggun (tetap PASS). **Retry 6 Des 2026
-  ~16:13 WIB (atas persetujuan user "Hajar ulang") — PASS lagi:**
-  jawaban `YES`, biaya $0,000002, latensi 7.173 ms. Run verifikasi
-  sebelumnya sempat gagal sekali karena timeout baca 120 detik ke
-  api.saygm.com — flaky endpoint, bukan bug kode (router sudah
-  benar memilih SayGM saat itu).
+  without that env, the live `test_inference` / `verifikasi_output`
+  tests fail with "LLM_API_KEY not set" (not a regression).
+- The live smart routing test uses **ONE** short call to SayGM
+  (measured cost $0.000002) — the key is read from `.env.saygm` inside
+  the test process and never printed; if the file is missing, the live
+  test is skipped gracefully (still PASS). **Retry on 6 Dec 2026
+  ~16:13 WIB (user-approved "Hajar ulang") — PASS again:**
+  answer `YES`, cost $0.000002, latency 7,173 ms. The earlier verification
+  run failed once with a 120-second read timeout to
+  api.saygm.com — a flaky endpoint, not a code bug (the router had
+  correctly picked SayGM at the time).
 
 ---
 
-## 13. Keamanan & batasan yang jujur
+## 13. Security & honest limitations
 
-### 13.1 Keamanan
+### 13.1 Security
 
-- **Sandbox workspace:** `edit_file` dan `run_command` hanya boleh
-  beroperasi di dalam workspace proyek (default
-  `~/workspace/bittensor-assistant`). Path di luar workspace
-  ditolak; escape `..` ditolak.
-- **Blocklist `run_command`:** perintah yang jelas-jelas merusak
-  diblokir sebelum dieksekusi (lihat Bab 9.2).
-- **API key tidak pernah di-print** ke log atau dikembalikan di hasil
-  tool. File `.env` dan `.env.saygm` (berisi key) **tidak ikut ke
-  repo** (lihat `.gitignore`).
-- **Root CA di-pin:** verifier TDX memakai Intel SGX Root CA yang
-  di-pin fingerprint (PEM dibundel di `tools/_tdx_roots/`).
-  `trusted_root_pem` (override root) hanya untuk test.
-- **`cek_atestasi` tidak pernah mengklaim verifikasi tanpa bukti**
-  (lihat Bab 7.1). Tanpa quote, `verified` selalu False.
-- **`verifikasi_output` tidak pernah mengklaim lolos tanpa bound
-  yang memenuhi threshold** (lihat Bab 6.5). Sample kecil tidak bisa
-  membuktikan error rate rendah — bound-nya jujur tinggi.
+- **Workspace sandbox:** `edit_file` and `run_command` may only
+  operate inside the project workspace (default
+  `~/workspace/bittensor-assistant`). Paths outside the workspace
+  are rejected; `..` escapes are rejected.
+- **`run_command` blocklist:** clearly destructive commands are
+  blocked before execution (see Chapter 9.2).
+- **API keys are never printed** to logs or returned in tool
+  results. The `.env` and `.env.saygm` files (which contain keys) are **not committed to
+  the repo** (see `.gitignore`).
+- **Pinned Root CA:** the TDX verifier uses the Intel SGX Root CA
+  pinned by fingerprint (PEM bundled in `tools/_tdx_roots/`).
+  `trusted_root_pem` (root override) is tests-only.
+- **`cek_atestasi` never claims verification without evidence**
+  (see Chapter 7.1). Without a quote, `verified` is always False.
+- **`verifikasi_output` never claims a pass without a bound
+  meeting the threshold** (see Chapter 6.5). A small sample can't
+  prove a low error rate — the bound is honestly high.
 
-### 13.2 Batasan yang jujur (yang belum bisa / butuh verifikasi)
+### 13.2 Honest limitations (not yet possible / needs verification)
 
-1. **`cek_subnet` fallback tidak menyediakan `n_neurons`**
-   (halaman taostats tidak mempublikasikannya). Jalur SDK yang
-   menyediakan field itu.
-2. **`cek_atestasi`: Root CA CRL tidak disediakan Intel PCS** —
-   sub-check revocation intermediate CA dilewati (dicatat di hasil).
-   Revocation PCK leaf tetap dicek via PCK CRL. Verifikasi quote
-   penuh butuh quote ASLI provider (Chutes/Targon) — sampai quote
-   asli tersedia, jalur quote dibuktikan dengan quote sintetis +
-   collateral PCS asli.
-3. **Perbandingan Chutes-vs-Targon yang sesungguhnya belum dites**
-   (butuh akses inference: signup + key). Jalur compare dibuktikan
-   dengan server mock lokal + endpoint dev DeepSeek. Jangan klaim
-   sudah membandingkan Chutes vs Targon sebelum aksesnya dites.
-4. **Harga inference adalah harga riset Des 2026 dan bisa berubah**
-   — cek ulang sebelum submit. Model yang harganya tidak diketahui
-   dilaporkan `"unknown"`.
-5. **DeepSeek free tier rate-limit** kalau dipanggil beruntun (HTTP
-   429). Agent core retry 3x; server menampilkan pesan ramah. Free
-   tier packet.ai berakhir **15 Des 2026**.
-6. **ID model di API SayGM TERVERIFIKASI** — `deepseek-v4.1-flash`
-   dipakai dan dijawab dengan benar di tes lokal Vercel-prep
-   (6 Des 2026) dan di tes live smart routing (`tests/test_smart_routing.py`,
-   jawaban `YES`, biaya $0,000002). Harga SayGM di tabel
-   (`tools/_common.py`): input $0,08 / output $0,32 per 1M token
-   (riset saygm.com/pricing, Des 2026).
-7. **Biaya inference Bittensor ditunda** oleh user — belum ada
-   integrasi pembayaran / estimasi biaya on-chain TAO.
-8. **httpx default rusak di VM ini** — semua pemakaian httpx wajib
-   lewat `tools._common.http_client()` (lihat Bab 2.3).
-9. **Tidak ada Gemma / Google / Kaggle** di proyek ini. Backend dev
-   adalah packet.ai DeepSeek lewat proxy lokal; kalau proxy mati,
-   backend mengembalikan error yang jelas.
-10. **Kriteria juri spesifik Track 2 / Track 3** (halaman Judging
-    HackQuest) belum dicek detail.
-11. **Smart routing: hanya SayGM (SN28) yang bisa dipanggil gratis
-    hari ini.** Chutes butuh key berbayar, Targon mati, Apex tidak
-    punya API — router praktis selalu mendarat di SayGM. Endpoint
-    inference gratis ke-2 (subnet lain) masih dicari; kalau ketemu,
-    daftarkan di `SUBNET_ENDPOINTS` (`tools/test_inference.py`) dan
-    router langsung bisa memakainya tanpa ubah logika skor. Selain
-    itu, sumber biaya bisa tercampur (`usd` vs `tao`) dalam satu
-    ranking — lihat kolom `cost_source` (Bab 5.7).
+1. **`cek_subnet` fallback does not provide `n_neurons`**
+   (the taostats page doesn't publish it). The SDK path
+   provides that field.
+2. **`cek_atestasi`: the Root CA CRL is not provided by Intel PCS** —
+   the intermediate CA revocation sub-check is skipped (noted in the result).
+   PCK leaf revocation is still checked via the PCK CRL. Full quote
+   verification needs a REAL provider quote (Chutes/Targon) — until a real
+   quote is available, the quote path is proven with synthetic quotes +
+   real PCS collateral.
+3. **A real Chutes-vs-Targon comparison has not been tested yet**
+   (needs inference access: signup + key). The compare path is proven
+   with a local mock server + the dev DeepSeek endpoint. Don't claim
+   Chutes vs Targon has been compared before that access is tested.
+4. **Inference prices are Dec 2026 research prices and can change**
+   — re-check before submitting. Models with unknown prices
+   are reported as `"unknown"`.
+5. **DeepSeek free tier rate-limits** when called in rapid succession (HTTP
+   429). The agent core retries 3x; the server shows a friendly message. The packet.ai free
+   tier ends **15 Dec 2026**.
+6. **The model ID in the SayGM API is VERIFIED** — `deepseek-v4.1-flash`
+   was used and answered correctly in the local Vercel-prep test
+   (6 Dec 2026) and in the live smart routing test (`tests/test_smart_routing.py`,
+   answer `YES`, cost $0.000002). SayGM prices in the table
+   (`tools/_common.py`): input $0.08 / output $0.32 per 1M tokens
+   (research from saygm.com/pricing, Dec 2026).
+7. **Bittensor inference costs postponed** by the user — no payment
+   integration / on-chain TAO cost estimate yet.
+8. **httpx default is broken on this VM** — all httpx usage must
+   go through `tools._common.http_client()` (see Chapter 2.3).
+9. **No Gemma / Google / Kaggle** in this project. The dev backend
+   is packet.ai DeepSeek via the local proxy; if the proxy is down,
+   the backend returns a clear error.
+10. **The specific Track 2 / Track 3 judging criteria** (HackQuest Judging
+    page) have not been checked in detail.
+11. **Smart routing: only SayGM (SN28) can be called for free
+    today.** Chutes needs a paid key, Targon is dead, Apex has no
+    API — the router practically always lands on SayGM. A second free
+    inference endpoint (another subnet) is still being sought; if one is found,
+    register it in `SUBNET_ENDPOINTS` (`tools/test_inference.py`) and
+    the router can use it immediately without changing the scoring logic. Also,
+    cost sources can mix (`usd` vs `tao`) in one ranking — check the `cost_source` column (Chapter 5.7).
 
 ---
 
-## 14. Struktur repo
+## 14. Repository structure
 
 ```
 bittensor-assistant/
-├── README.md                  # Ringkasan proyek (mulai dari sini)
-├── DOCS.md                    # Dokumentasi detail (file ini)
+├── README.md                  # Project summary (start here)
+├── DOCS.md                    # Detailed documentation (this file)
 ├── requirements.txt           # litellm, httpx, fastapi, uvicorn,
 │                              # cryptography, bittensor
-├── .env.example               # Template env var (tanpa key asli)
+├── .env.example               # Env var template (no real keys)
 ├── .gitignore                 # .env, .env.saygm, .venv/, __pycache__/,
 │                              # *.bak, *.pyc, .DS_Store
 ├── agent/
 │   ├── __init__.py
-│   └── agent_core.py          # Agent loop single-agent + function calling
+│   └── agent_core.py          # Single-agent loop + function calling
 ├── tools/
-│   ├── __init__.py            # Registry TOOLS (7 tools)
-│   ├── _common.py             # http_client, llm_chat, tabel harga, sandbox
-│   ├── _tdx.py                # Parser + verifier quote TDX
+│   ├── __init__.py            # TOOLS registry (7 tools)
+│   ├── _common.py             # http_client, llm_chat, price table, sandbox
+│   ├── _tdx.py                # TDX quote parser + verifier
 │   ├── _tdx_roots/
-│   │   └── intel_sgx_root_ca.pem  # Intel SGX Root CA (di-pin)
-│   ├── cek_subnet.py          # Info subnet (SDK + fallback taostats)
-│   ├── ambil_docs.py          # Docs + ranking + multi-sumber + cache
-│   ├── test_inference.py      # Single + compare paralel multi-endpoint
+│   │   └── intel_sgx_root_ca.pem  # Intel SGX Root CA (pinned)
+│   ├── cek_subnet.py          # Subnet info (SDK + taostats fallback)
+│   ├── ambil_docs.py          # Docs + ranking + multi-source + cache
+│   ├── test_inference.py      # Single + parallel multi-endpoint compare
 │   ├── verifikasi_output.py   # Clopper-Pearson + tamper check
-│   ├── cek_atestasi.py        # Verifikasi quote TDX beneran
-│   ├── edit_file.py           # Diff preview + rollback + validasi sintaks
-│   └── run_command.py         # Shell + diagnosis error otomatis
+│   ├── cek_atestasi.py        # Real TDX quote verification
+│   ├── edit_file.py           # Diff preview + rollback + syntax validation
+│   └── run_command.py         # Shell + automatic error diagnosis
 ├── web/
 │   ├── server.py              # FastAPI: /, /api/health, /api/chat, /logo.png
-│   ├── index.html             # Playground chat (GSAP inline, tanpa CDN)
-│   └── system_prompt.md       # System prompt agent (Bahasa Indonesia)
+│   ├── index.html             # Chat playground (inline GSAP, no CDN)
+│   └── system_prompt.md       # Agent system prompt (Indonesian)
 ├── assets/
-│   └── bitel-logo.png         # Logo: huruf B putih, background hitam, 1600×1600
+│   └── bitel-logo.png         # Logo: white letter B, black background, 1600×1600
 └── tests/
-    ├── test_agent_core.py     # Self-test agent core
-    ├── test_tools.py          # Test 7 tools (9 test)
-    ├── test_tdx.py            # Test verifier TDX (12 test)
-    ├── test_compare.py        # Test banding multi-endpoint (7 test)
-    ├── test_e2e.py            # End-to-end (5 test)
-    ├── test_edit_file_enhanced.py    # Test edit_file (6 test)
-    ├── test_run_command_diagnosis.py # Test diagnosis (9 test)
-    └── test_ambil_docs_enhanced.py  # Test ambil_docs (7 test)
+    ├── test_agent_core.py     # Agent core self-test
+    ├── test_tools.py          # Test 7 tools (9 tests)
+    ├── test_tdx.py            # Test TDX verifier (12 tests)
+    ├── test_compare.py        # Test multi-endpoint comparison (7 tests)
+    ├── test_e2e.py            # End-to-end (5 tests)
+    ├── test_edit_file_enhanced.py    # Test edit_file (6 tests)
+    ├── test_run_command_diagnosis.py # Test diagnosis (9 tests)
+    └── test_ambil_docs_enhanced.py  # Test ambil_docs (7 tests)
 ```
 
-File yang **tidak ikut ke repo** (ada di `.gitignore`): `.env`,
-`.env.saygm` (berisi API key), `.venv/`, `__pycache__/`, `*.bak`
-(backup rollback `edit_file`), `*.pyc`, `.DS_Store`.
+Files **not committed to the repo** (in `.gitignore`): `.env`,
+`.env.saygm` (contains API keys), `.venv/`, `__pycache__/`, `*.bak`
+(`edit_file` rollback backups), `*.pyc`, `.DS_Store`.
 
 ---
 
-*bitel — Bittensor Tool. Dibuat untuk Bittensor Global Hackathon
-(Track 3 — Build with Subnets, Track 2 — Tools). Deadline submit:
-12 Januari 2027.*
+*bitel — Bittensor Tool. Built for the Bittensor Global Hackathon
+(Track 3 — Build with Subnets, Track 2 — Tools). Submission deadline:
+12 January 2027.*
